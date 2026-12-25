@@ -31,7 +31,12 @@ fn a_minted_stamp_is_accepted_by_the_door_client_of_that_connection_only() {
     let verified = door.verify(&facts(), Some(&signed)).unwrap();
     assert_eq!(verified.stamp().rights_epoch(), 3);
     assert_eq!(
-        verified.stamp().expiry().elapsed() - verified.stamp().issued().elapsed(),
+        verified
+            .stamp()
+            .expiry()
+            .elapsed()
+            .checked_sub(verified.stamp().issued().elapsed())
+            .unwrap(),
         Duration::from_secs(300)
     );
     let other = ConnectionFacts {
