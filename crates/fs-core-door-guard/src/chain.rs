@@ -4,6 +4,10 @@
 //! and every bound guard) and [`ModuleOperators`] (which only tighten). A module operator runs only after the door's own step passed, only
 //! for the words and kinds it owns, and any answer but `Yes`, a panic or an overrun of its time bound is a refusal naming it. The door's
 //! own "no" is never reached by a module operator, so no operator can change it.
+//!
+//! Named limit: the time bound of a module operator is MEASURED after it returned (a refusal when it ran over); this crate cannot stop a
+//! hanging operator, because it is pure and synchronous. The hard stop is a real deadline in the door's wiring around [`Chain::judge`]
+//! (card in the CHECKLIST).
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;

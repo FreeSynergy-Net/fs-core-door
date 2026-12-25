@@ -26,11 +26,11 @@ pub enum RegistryError {
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum GuardFamily {
-    /// A guard about who acts (`fs-operators-guard-actors`).
+    /// A guard about who acts.
     Actors,
-    /// A guard about formats (`fs-operators-guard-formats`).
+    /// A guard about formats.
     Formats,
-    /// A guard of the kernel (`fs-operators-guard-kernel`).
+    /// A guard of the kernel.
     Kernel,
 }
 

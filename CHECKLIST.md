@@ -16,3 +16,6 @@
 - [ ] Card (26.12.2026): `DoorClient::new` takes the audience as an unchecked `&str`; take the checked `HostName` (F7).
 - [ ] Card (26.12.2026): a rate bound per peer on the door socket (connection and mint rate).
 - [ ] Card (26.12.2026): commit Cargo.lock after fs-core-value (and fs-core-command, fs-core-code) are published in the index; today a local patch file builds them.
+- [ ] Card (26.12.2026): `fs-core-door-guard` module operator time bound is measured, not enforced: a hanging operator stalls the step. The door's wiring needs a real deadline around `Chain::judge` (run the chain off the serving thread with a timeout; a timeout is a refusal).
+- [ ] Card (26.12.2026): the outward answer of a refused call stays the ONE equal refusal; `Refused` (operator and code) is for the audit only, never sent to the caller (the exit is the door's).
+
