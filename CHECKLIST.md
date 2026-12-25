@@ -1,0 +1,12 @@
+# fs-core-door: open cards
+
+- [ ] Card (26.12.2026, A4 row 9110 K1): `MintRequest` (caller, acting, peer, connection) is filled by whoever calls `mint`. The wiring head must take `peer` and `connection` from the door's OWN measurement of the asking socket and `caller`/`acting` from that peer's seat, never from the ask itself, with a row (a request that names another peer or another actor than the socket shows is refused).
+- [ ] Card (26.12.2026, A4 row 9110 K2): wrap the local seed arrays in `DoorKey::create` and `DoorKey::load` in `Zeroizing`.
+- [ ] Card (26.12.2026): persist the rights epoch across restarts (`Minter::new` takes the start epoch; the door keeps it so it never goes back).
+- [ ] Card (26.12.2026): key rotation by a door word that a person runs (the public key reaches the clients through the module host at start).
+- [ ] Card (26.12.2026): the real `Decider`: C4's guard chain (`fs-core-door-guard`, `Chain::judge`) plus the read model (C5's `LiveView`, refuse while behind), and the delegated stamp (S4): the decider grants only the intersection of both rights.
+- [ ] Card (26.12.2026): a mint rate limit per peer (a prompt-spam and mint-spam guard).
+- [ ] Card (26.12.2026): `Sees::allows` as a library of the door client (inputs: the kind's sees rules, the record's facts from the object host, the subject's rights facts from the read model bound to the stamp's epoch; stale epoch = refuse); the object host applies the answer; rows: projections show each caller only the rows it may see, a trashed join record grants no sight, `Policy::open` is not in a release graph, `names_others` fail-closed branches, a stay scan over the ceiling answers unseen.
+- [ ] Card (26.12.2026): `heard_epoch`-style refresh duty: the door service must send `announce_epoch` to every client at least once per ceiling (15 minutes), or writes close.
+- [ ] Card (26.12.2026): the shared values come from `fs-kernel-types` 0.2.7 (C6 head c8f7ee2f, UNRELEASED) and the contract, os and connector crates from the repo `fs-core-connector` (root commit not yet released): the dependency lines name those versions and are raised to the released numbers when the index has them; until then no CI run of this repo can resolve them.
+- [ ] Card (26.12.2026): Windows: the door client builds there (the stamp check is portable), the door SERVICE is Unix only (key file rules); the Windows key rules are a card.
