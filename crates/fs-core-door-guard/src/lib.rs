@@ -8,9 +8,9 @@
 //!   guards; every error, unknown kind, panic and timeout is a refusal.
 //! * [`Evaluator`] - the pure step: the compiled [`ActorsFloor`] and every bound guard at capability, kind and object level are
 //!   AND-ed (refuse wins). It gives a [`Passed`], bound to target, revision and actor, used once by the acting step.
-//!
-//! This module is NEW beside the old AI-release types of the crate root, whose `Refused` has the same name; they move out to
-//! `fs-operators-guard-actors` later, then `door` is flattened into the root (card). Use `fs_kernel_guard_contract::door::Refused`.
+//! * [`Chain`] - the door's own step first (its refusal is final), then the module operators ([`ModuleOperators`]): they only tighten,
+//!   see only read-only facts of their own words and kinds, and any answer but a yes refuses. [`Refused`] names the operator and a code
+//!   for the audit; what the caller outside the door hears is the one equal refusal, decided by the door's wiring and never by this crate.
 //!
 //! Pattern: Specification (the guard) + Repository (the registry) + Template Method (the step). Deviation: the guard is a closed
 //! type, not a flag on a filter, so data cannot switch security mode off.
