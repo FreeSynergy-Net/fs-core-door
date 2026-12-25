@@ -1,0 +1,186 @@
+//! `Minter`: the one place a stamp is signed, and only after the decider said yes.
+//!
+//! Pattern: Template Method (decide, then build, then sign: in that order, in one function) over a Strategy (the [`Decider`] is
+//! the guard chain, the read model and the confirmations, behind one port). A stamp is bound to the connection, the audience and the
+//! peer it is made for, to the boot of the counter, and to the rights epoch of the moment; its life is data, never over the ceiling.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+use ed25519_dalek::Signer as _;
+use fs_core_contract::Acting;
+use fs_core_contract::ConnectionId;
+use fs_core_contract::PeerFacts;
+use fs_core_contract::Stamp;
+use fs_core_contract::StampParts;
+use fs_core_contract::Ticks;
+use fs_core_contract::TicksSource;
+use fs_core_contract::canonical::{DOMAIN_TAG, encode};
+use fs_core_contract::names::HostName;
+use fs_core_contract::names::ParticipantName;
+use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Signed, SignedEpoch, epoch_bytes};
+use fs_core_value::Reference;
+
+use crate::DoorKey;
+
+/// What a connection asks the door for. Nothing here is believed: the [`Decider`] judges it before anything is signed.
+#[derive(Clone, Debug)]
+pub struct MintRequest {
+    /// The actor.
+    pub caller: Reference,
+    /// In which way it acts.
+    pub acting: Acting,
+    /// Its seat, when it holds one.
+    pub seat: Option<ParticipantName>,
+    /// The person it acts for (a delegated stamp), when it does.
+    pub delegated: Option<Reference>,
+    /// The one host the stamp is for.
+    pub audience: HostName,
+    /// The home of the actor.
+    pub home: Option<Reference>,
+    /// The peer facts the HOST measured on the socket.
+    pub peer: PeerFacts,
+    /// The id the host made for the connection.
+    pub connection: ConnectionId,
+}
+
+/// The decision said no. The code is for the door's own audit; the asker is told nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Declined(pub &'static str);
+
+/// Whether this connection may have this stamp: the guard chain, the read model and the confirmations of the door.
+pub trait Decider {
+    /// Judges the request under the rights epoch read ONCE before the decision; the stamp carries exactly that epoch.
+    ///
+    /// # Errors
+    /// [`Declined`] with the code for the audit.
+    fn decide(&self, ask: &MintRequest, epoch: u64) -> Result<(), Declined>;
+}
+
+/// Why nothing was signed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum MintError {
+    /// The decider said no.
+    Declined(Declined),
+    /// The configured life is zero, not whole milliseconds, or over the ceiling.
+    BadLife,
+    /// This family has no boot-time counter (fail closed).
+    NoCounter,
+    /// A value does not fit the canonical form, or no random bytes.
+    Unsignable,
+}
+
+/// The signing side of the door.
+pub struct Minter {
+    key: DoorKey,
+    ticks: Arc<dyn TicksSource>,
+    life: Duration,
+    epoch: AtomicU64,
+}
+
+impl Minter {
+    /// A minter. `life` is the default life of a stamp (data, from the settings of the door); `epoch` is the rights epoch the door
+    /// starts at (kept by the door across restarts, so it never goes back).
+    ///
+    /// # Errors
+    /// [`MintError::BadLife`].
+    pub fn new(
+        key: DoorKey,
+        ticks: Arc<dyn TicksSource>,
+        life: Duration,
+        epoch: u64,
+    ) -> Result<Self, MintError> {
+        let whole = life.subsec_nanos().is_multiple_of(1_000_000);
+        if life.is_zero() || life > LIFE_CEILING || !whole {
+            return Err(MintError::BadLife);
+        }
+        Ok(Self {
+            key,
+            ticks,
+            life,
+            epoch: AtomicU64::new(epoch),
+        })
+    }
+
+    /// The rights epoch now.
+    #[must_use]
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    /// Mints the stamp of one connection: the decider first, then the stamp, then the signature.
+    ///
+    /// # Errors
+    /// [`MintError`]; nothing is signed on an error.
+    pub fn mint(&self, ask: &MintRequest, decider: &dyn Decider) -> Result<Signed, MintError> {
+        // The epoch is read ONCE, before the decision, and the stamp carries that very value: a right that changes while the
+        // decider runs raises the epoch, so a stamp made on the old decision is already older than the epoch clients hear.
+        let epoch = self.epoch();
+        decider.decide(ask, epoch).map_err(MintError::Declined)?;
+        let (boot, now) = self.counter()?;
+        let mut nonce = vec![0_u8; 16];
+        rustix::rand::getrandom(&mut nonce, rustix::rand::GetRandomFlags::empty())
+            .map_err(|_| MintError::Unsignable)?;
+        let parts = StampParts {
+            caller: ask.caller.clone(),
+            acting: ask.acting,
+            seat: ask.seat.clone(),
+            delegated: ask.delegated.clone(),
+            audience: ask.audience.clone(),
+            home: ask.home.clone(),
+            peer: ask.peer,
+            connection: ask.connection,
+            boot,
+            issued: now,
+            expiry: now.checked_add(self.life).ok_or(MintError::Unsignable)?,
+            rights_epoch: epoch,
+            nonce,
+            protected: Vec::new(),
+        };
+        let bytes = encode(&Stamp::from_parts(parts)).map_err(|_| MintError::Unsignable)?;
+        Ok(Signed {
+            signature: self.sign(DOMAIN_TAG, &bytes),
+            bytes,
+        })
+    }
+
+    /// A right, seat, group or door rule changed: raises the epoch by one and returns the signed event to announce.
+    ///
+    /// # Errors
+    /// [`MintError`].
+    pub fn raise_epoch(&self) -> Result<SignedEpoch, MintError> {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.announce_epoch()
+    }
+
+    /// The signed event of the current epoch with a fresh issue time (clients need one within the ceiling to keep writes open).
+    ///
+    /// # Errors
+    /// [`MintError`].
+    pub fn announce_epoch(&self) -> Result<SignedEpoch, MintError> {
+        let (boot, now) = self.counter()?;
+        let bytes = epoch_bytes(&boot, self.epoch(), now).ok_or(MintError::Unsignable)?;
+        Ok(SignedEpoch {
+            signature: self.sign(EPOCH_DOMAIN_TAG, &bytes),
+            bytes,
+        })
+    }
+
+    fn counter(&self) -> Result<(fs_core_contract::BootId, Ticks), MintError> {
+        let (Some(boot), Some(now)) = (self.ticks.boot(), self.ticks.now()) else {
+            return Err(MintError::NoCounter);
+        };
+        // Whole milliseconds: the canonical form has no finer unit.
+        let millis = u64::try_from(now.elapsed().as_millis()).map_err(|_| MintError::Unsignable)?;
+        Ok((boot, Ticks::since_boot(Duration::from_millis(millis))))
+    }
+
+    fn sign(&self, tag: &str, bytes: &[u8]) -> [u8; 64] {
+        let mut message = Vec::with_capacity(tag.len() + bytes.len());
+        message.extend_from_slice(tag.as_bytes());
+        message.extend_from_slice(bytes);
+        self.key.signing().sign(&message).to_bytes()
+    }
+}

@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/fs-core-door-client", "crates/fs-core-door-service"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+rust-version = "1.95"
+authors = ["FreeSynergy <support@freesynergy.net>"]
+repository = "https://github.com/FreeSynergy-Net/fs-core-door"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
