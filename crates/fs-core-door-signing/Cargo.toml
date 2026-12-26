@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 # The foreign OpenPGP crate, wrapped and never forked: pinned exactly, no default features (no compression), verifying only.
 pgp = { version = "=0.23.1", default-features = false }
+# The SHA-256 of the bytes that were hashed for the signature (`VerifiedFile::digest`).
+sha2 = "0.11"
 # The instant of the key file (`Utc`).
 fs-core-time = { version = "0.1.0", registry = "freesynergy" }
 # `check_trusted_path`: the root-owned key file and its folder.

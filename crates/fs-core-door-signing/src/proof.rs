@@ -13,15 +13,23 @@ use crate::Role;
 pub struct VerifiedFile<R> {
     reader: R,
     length: u64,
+    digest: [u8; 32],
     fingerprint: String,
     role: Role,
 }
 
 impl<R> VerifiedFile<R> {
-    pub(crate) const fn new(reader: R, length: u64, fingerprint: String, role: Role) -> Self {
+    pub(crate) const fn new(
+        reader: R,
+        length: u64,
+        digest: [u8; 32],
+        fingerprint: String,
+        role: Role,
+    ) -> Self {
         Self {
             reader,
             length,
+            digest,
             fingerprint,
             role,
         }
@@ -31,6 +39,12 @@ impl<R> VerifiedFile<R> {
     #[must_use]
     pub const fn length(&self) -> u64 {
         self.length
+    }
+
+    /// The SHA-256 of exactly the bytes that were hashed for the signature (the bytes the signature binds).
+    #[must_use]
+    pub const fn digest(&self) -> &[u8; 32] {
+        &self.digest
     }
 
     /// The fingerprint of the key that signed (lower-case hex).

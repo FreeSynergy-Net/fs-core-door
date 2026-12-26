@@ -3,6 +3,8 @@
 //! Pattern: Test rows (the document of what the verifier refuses).
 
 use std::io::{Read, Seek, SeekFrom};
+
+use sha2::Digest as _;
 use std::time::Duration;
 
 use super::support::{CONTENT, PACKAGE, file, key_a, key_line, keys, limits, now, print, sig};
@@ -19,6 +21,9 @@ fn a_good_signature_passes_and_the_proof_hands_on_the_handle_at_its_start() {
     assert_eq!(verified.fingerprint(), print("a"));
     assert_eq!(verified.role(), Role::Package);
     assert_eq!(verified.length(), CONTENT.len() as u64);
+    // the digest is the SHA-256 of exactly the bytes that were hashed for the signature
+    let expected: [u8; 32] = sha2::Sha256::digest(CONTENT).into();
+    assert_eq!(verified.digest(), &expected);
     let mut handle = verified.into_reader();
     assert_eq!(handle.stream_position().unwrap(), 0);
     let mut back = Vec::new();

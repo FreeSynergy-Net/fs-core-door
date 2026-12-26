@@ -8,6 +8,8 @@ use std::cell::Cell;
 use std::io::{self, Read};
 use std::time::Instant;
 
+use sha2::{Digest, Sha256};
+
 use crate::Reason;
 
 /// The size of one chunk.
@@ -18,6 +20,7 @@ pub struct Bounded<'a, R> {
     left: u64,
     deadline: Instant,
     pub(crate) given: u64,
+    digest: Sha256,
     pub(crate) stopped: &'a Cell<Option<Reason>>,
 }
 
@@ -33,8 +36,16 @@ impl<'a, R: Read> Bounded<'a, R> {
             left: limit,
             deadline,
             given: 0,
+            digest: Sha256::new(),
             stopped,
         }
+    }
+}
+
+impl<R> Bounded<'_, R> {
+    /// The SHA-256 of every byte handed out so far.
+    pub fn digest(&self) -> [u8; 32] {
+        self.digest.clone().finalize().into()
     }
 }
 
@@ -58,6 +69,7 @@ impl<R: Read> Read for Bounded<'_, R> {
             self.stopped.set(Some(Reason::TooLarge));
             return Err(io::Error::other("too large"));
         }
+        self.digest.update(&buf[..got]);
         self.left -= got_u64;
         self.given += got_u64;
         Ok(got)

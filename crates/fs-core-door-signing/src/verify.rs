@@ -234,9 +234,9 @@ pub fn verify_detached<R: Read + Seek>(
             &stopped,
         );
         verify_with(&signature, entry, &keys.revoked, &mut bounded)?;
-        Ok::<_, Refused>((entry.fingerprint.clone(), bounded.given))
+        Ok::<_, Refused>((entry.fingerprint.clone(), bounded.given, bounded.digest()))
     }));
-    let (fingerprint, length) = match outcome {
+    let (fingerprint, length, digest) = match outcome {
         Err(_) => return Err(refuse(Reason::Panic)),
         Ok(Err(refused)) => {
             return Err(stopped.get().map_or(refused, refuse));
@@ -245,5 +245,5 @@ pub fn verify_detached<R: Read + Seek>(
     };
     file.seek(SeekFrom::Start(0))
         .map_err(|_| refuse(Reason::Read))?;
-    Ok(VerifiedFile::new(file, length, fingerprint, role))
+    Ok(VerifiedFile::new(file, length, digest, fingerprint, role))
 }

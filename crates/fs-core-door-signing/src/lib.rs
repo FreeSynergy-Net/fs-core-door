@@ -11,7 +11,8 @@
 //!   the key named by the signature's issuer fingerprint and pinned in the file (a subkey only when the subkey itself is pinned), the
 //!   signature made inside the key's window, the content read once from the open handle in 64 KiB chunks under a size bound and a
 //!   deadline.
-//! * [`VerifiedFile`]: the typed proof the next step requires; it holds the same handle that was hashed.
+//! * [`VerifiedFile`]: the typed proof the next step requires; it holds the same handle that was hashed, its length, the SHA-256 of the hashed bytes
+//!   (`digest`) and the fingerprint of the signer.
 //! * [`Refused`]: the ONE refusal; the [`Reason`] is for the audit only.
 //!
 //! Limits, named plainly: the validity window is the SIGNER's claim (the creation time is set by the signer), so only the revoked list stops
