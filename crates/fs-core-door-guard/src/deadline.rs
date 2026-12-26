@@ -44,11 +44,31 @@ struct Slot {
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        if self.state.load(Ordering::SeqCst) == LATE {
+        // The worker ends here, whatever way (answer, panic): a worker that is not late is done. A late mark that came first is
+        // undone by this worker; one that comes after the done mark is undone by the caller (see `mark_late`): each count is
+        // given back exactly once.
+        if self
+            .state
+            .compare_exchange(RUNNING, DONE, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err_and(|seen| seen == LATE)
+        {
             self.stuck.fetch_sub(1, Ordering::SeqCst);
         }
         self.live.fetch_sub(1, Ordering::SeqCst);
     }
+}
+
+/// The caller's side at the ceiling: count the worker as stuck and mark it late. `false` when the worker had ended in between (it is
+/// not stuck, the count is given back at once).
+fn mark_late(stuck: &AtomicUsize, state: &AtomicU8) -> bool {
+    stuck.fetch_add(1, Ordering::SeqCst);
+    let late = state
+        .compare_exchange(RUNNING, LATE, Ordering::SeqCst, Ordering::SeqCst)
+        .is_ok();
+    if !late {
+        stuck.fetch_sub(1, Ordering::SeqCst);
+    }
+    late
 }
 
 impl Deadline {
@@ -121,15 +141,10 @@ impl Deadline {
         let chain = Arc::clone(&self.chain);
         let started = thread::Builder::new()
             .name("door-guard-chain".to_owned())
-            .spawn({
-                let state = Arc::clone(&state);
-                move || {
-                    let _slot = slot;
-                    let answer = chain.judge(&*registry, &*facts, &mark, &target, &*watch);
-                    let _ = send.send(answer);
-                    let _ =
-                        state.compare_exchange(RUNNING, DONE, Ordering::SeqCst, Ordering::SeqCst);
-                }
+            .spawn(move || {
+                let _slot = slot;
+                let answer = chain.judge(&*registry, &*facts, &mark, &target, &*watch);
+                let _ = send.send(answer);
             });
         if started.is_err() {
             // The closure (and with it the slot) is dropped when the spawn fails, which gives the slot back.
@@ -139,13 +154,8 @@ impl Deadline {
             Ok(answer) => answer,
             Err(mpsc::RecvTimeoutError::Disconnected) => Err(door(RefusalCode::GuardFailed)),
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                self.stuck.fetch_add(1, Ordering::SeqCst);
-                if state
-                    .compare_exchange(RUNNING, LATE, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_err()
-                {
+                if !mark_late(&self.stuck, &state) {
                     // The worker finished between the timeout and now: it is not stuck, and its answer is waiting.
-                    self.stuck.fetch_sub(1, Ordering::SeqCst);
                     return receive
                         .try_recv()
                         .unwrap_or_else(|_| Err(door(RefusalCode::ModuleTimedOut)));

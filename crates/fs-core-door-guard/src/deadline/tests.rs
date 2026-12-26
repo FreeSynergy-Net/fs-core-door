@@ -75,3 +75,4 @@ fn a_good_step_passes_and_a_doors_no_is_the_doors_own() {
 
 mod hanging;
 mod panics;
+mod slot;
