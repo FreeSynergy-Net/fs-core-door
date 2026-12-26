@@ -13,8 +13,8 @@ use fs_core_value::{PartyKind, PersonRef, Reference};
 
 use crate::{
     AI_CEILING, AiSeat, AiSeats, EpochStore, Epochs, LOGIN_NEEDED, Lifetime, Login, LoginNeeded,
-    MAX_SESSIONS, Parts, PublicWords, SeatsFailure, SessionBook, StoreFailure, Switches,
-    SwitchesFailure,
+    MAX_SESSIONS, MAX_SESSIONS_PER_SEAT, Parts, PublicWords, SeatsFailure, SessionBook,
+    StoreFailure, Switches, SwitchesFailure,
 };
 
 fn person(n: u8) -> PersonRef {

@@ -181,34 +181,78 @@ fn the_public_list_parses_strictly_enough() {
     assert!(!list.answers_without_session("with space", true));
 }
 
+fn on(n: usize, seat: &str) -> Login {
+    let mut login = ask(1, seat);
+    let bytes = u16::try_from(n).unwrap().to_be_bytes();
+    let mut id = [0_u8; 16];
+    id[..2].copy_from_slice(&bytes);
+    login.connection = ConnectionId::from_bytes(id);
+    login
+}
+
+/// A world with `count` more seats of the same user and program.
+fn world_with_seats(count: usize) -> super::World {
+    let mut w = world();
+    for n in 0..count {
+        let mut seat = w.seats.list[1].clone();
+        seat.name = name(&format!("extra-{n}"));
+        w.seats.list.push(seat);
+    }
+    w
+}
+
 #[test]
-fn the_book_has_a_ceiling_and_a_login_sweeps_the_ended_sessions() {
+fn one_seat_cannot_fill_the_book_for_the_others() {
     let w = world();
     let epochs = Epochs::new(&w.store);
     let mut book = SessionBook::new();
-    let on = |n: usize| {
-        let mut login = ask(1, "claude-reader");
-        let bytes = u16::try_from(n).unwrap().to_be_bytes();
-        let mut id = [0_u8; 16];
-        id[..2].copy_from_slice(&bytes);
-        login.connection = ConnectionId::from_bytes(id);
-        login
-    };
-    for n in 0..MAX_SESSIONS {
-        book.login(&on(n), &w.parts(&epochs)).unwrap();
+    for n in 0..MAX_SESSIONS_PER_SEAT {
+        book.login(&on(n, "claude-reader"), &w.parts(&epochs))
+            .unwrap();
+    }
+    assert_eq!(
+        book.login(
+            &on(MAX_SESSIONS_PER_SEAT, "claude-reader"),
+            &w.parts(&epochs)
+        ),
+        Err(LoginNeeded),
+        "past the cap of one seat a login is refused"
+    );
+    assert_eq!(
+        book.login(&on(0, "claude-reader"), &w.parts(&epochs)),
+        Ok(()),
+        "a new login on a held connection replaces its session"
+    );
+    book.login(&on(1000, "claude-strategy"), &w.parts(&epochs))
+        .unwrap();
+}
+
+#[test]
+fn the_book_has_a_ceiling_and_a_login_sweeps_the_ended_sessions() {
+    let w = world_with_seats(MAX_SESSIONS / MAX_SESSIONS_PER_SEAT);
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    let mut next = 0;
+    for seat in 0..MAX_SESSIONS / MAX_SESSIONS_PER_SEAT {
+        for _ in 0..MAX_SESSIONS_PER_SEAT {
+            book.login(&on(next, &format!("extra-{seat}")), &w.parts(&epochs))
+                .unwrap();
+            next += 1;
+        }
     }
     assert_eq!(book.len(), MAX_SESSIONS);
     assert_eq!(
-        book.login(&on(MAX_SESSIONS), &w.parts(&epochs)),
+        book.login(&on(next, "claude-reader"), &w.parts(&epochs)),
         Err(LoginNeeded),
         "past the ceiling a login is refused"
     );
     assert_eq!(
-        book.login(&on(0), &w.parts(&epochs)),
+        book.login(&on(0, "extra-0"), &w.parts(&epochs)),
         Ok(()),
         "a new login on a held connection replaces its session and needs no room"
     );
     w.clock.set_ticks(Duration::from_secs(100 + 2 * 3600));
-    book.login(&on(MAX_SESSIONS), &w.parts(&epochs)).unwrap();
+    book.login(&on(next, "claude-reader"), &w.parts(&epochs))
+        .unwrap();
     assert_eq!(book.len(), 1, "the ended sessions were swept");
 }

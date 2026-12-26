@@ -24,7 +24,9 @@ mod seat_file;
 mod seats;
 mod switches;
 
-pub use book::{AI_CEILING, Lifetime, Login, MAX_SESSIONS, Parts, Session, SessionBook};
+pub use book::{
+    AI_CEILING, Lifetime, Login, MAX_SESSIONS, MAX_SESSIONS_PER_SEAT, Parts, Session, SessionBook,
+};
 pub use epoch_files::KeyFileEpochs;
 pub use epochs::{EpochStore, Epochs, StoreFailure};
 pub use public::{PublicRefused, PublicWords};

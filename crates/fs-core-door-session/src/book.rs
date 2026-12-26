@@ -30,6 +30,10 @@ pub const AI_CEILING: Duration = Duration::from_hours(1);
 /// (the same [`LoginNeeded`]), so a program that opens many connections cannot grow the book without bound.
 pub const MAX_SESSIONS: usize = 256;
 
+/// The most sessions ONE seat may hold at once (on different connections): a seat that opens many connections cannot fill the book
+/// for the others. A login past this number is refused with the same [`LoginNeeded`].
+pub const MAX_SESSIONS_PER_SEAT: usize = 16;
+
 /// The lifetime asked by the human-only setting (the default is one hour); the effective lifetime never passes [`AI_CEILING`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lifetime(Duration);
@@ -172,6 +176,14 @@ impl SessionBook {
         self.sessions
             .retain(|_, held| held.boot == boot && now < held.ends);
         if self.sessions.len() >= MAX_SESSIONS {
+            return Err(LoginNeeded);
+        }
+        let held = self
+            .sessions
+            .values()
+            .filter(|s| s.name == seat.name)
+            .count();
+        if held >= MAX_SESSIONS_PER_SEAT {
             return Err(LoginNeeded);
         }
         self.sessions.insert(
