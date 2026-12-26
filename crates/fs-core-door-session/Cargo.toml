@@ -1,0 +1,21 @@
+[package]
+name = "fs-core-door-session"
+description = "The session step of the door: login of an AI seat, the session the door holds (in memory, bound to its connection and peer facts), stored epochs, the live switches and the public words; a caller without a session hears only login-needed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = ["freesynergy"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# `PeerFacts`, `ConnectionId` and `ParticipantName` (the name of an AI seat).
+fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
+# `PersonRef`: the person a seat answers to (the voucher).
+fs-core-value = { version = "0.1.0", registry = "freesynergy" }
+# `TicksSource`, `BootId`, `Ticks`: the boot clock the lifetime is counted on.
+fs-core-time = { version = "0.1.0", registry = "freesynergy" }
