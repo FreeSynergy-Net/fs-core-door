@@ -11,6 +11,8 @@ pub enum Role {
     Catalog,
     /// Files of the format packages.
     Format,
+    /// The signed plan of an elevated install: the helper runs only what a plan of this role says.
+    Plan,
 }
 
 impl Role {
@@ -21,6 +23,7 @@ impl Role {
             "package" => Some(Self::Package),
             "catalog" => Some(Self::Catalog),
             "format" => Some(Self::Format),
+            "plan" => Some(Self::Plan),
             _ => None,
         }
     }
@@ -32,6 +35,7 @@ impl Role {
             Self::Package => "package",
             Self::Catalog => "catalog",
             Self::Format => "format",
+            Self::Plan => "plan",
         }
     }
 }

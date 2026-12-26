@@ -1,0 +1,112 @@
+//! Rows of the plan verifier: a plan passes only when the pinned `plan` key signed it AND it names the id that was asked for;
+//! everything else is the ONE refusal, with its reason only in the audit.
+//!
+//! Pattern: Test rows (fixtures made with the real `GnuPG` by tests/data/make-plan-fixtures.sh: made-up key, never a real one).
+
+use fs_core_os::PlanId;
+
+use super::support::{file, hex_of, keys, now};
+use crate::{KeyPlanVerifier, MAX_PLAN, PlanVerifier, Reason, TrustedKeys};
+use std::time::Duration;
+
+const OK_PLAN: &[u8] = include_bytes!("../../tests/data/plan-ok.bin");
+const OTHER_PLAN: &[u8] = include_bytes!("../../tests/data/plan-other.bin");
+const OK_SIG: &str = include_str!("../../tests/data/plan-ok.sig.hex");
+const OTHER_SIG: &str = include_str!("../../tests/data/plan-other.sig.hex");
+const LATE_PLAN: &[u8] = include_bytes!("../../tests/data/plan-late.bin");
+const LATE_SIG: &str = include_str!("../../tests/data/plan-late.sig.hex");
+const KEY_P: &str = include_str!("../../tests/data/key-p.pub.hex");
+const PRINT_P: &str = include_str!("../../tests/data/plan-p.fingerprint");
+
+fn id_ok() -> PlanId {
+    PlanId::from_hex("00112233445566778899aabbccddeeff").unwrap()
+}
+
+fn id_other() -> PlanId {
+    PlanId::from_hex("ffeeddccbbaa99887766554433221100").unwrap()
+}
+
+fn keys_for(role: &str) -> TrustedKeys {
+    keys(&format!(
+        "key {role} {} 0 - {}\n",
+        PRINT_P.trim(),
+        KEY_P.trim()
+    ))
+}
+
+fn verifier() -> KeyPlanVerifier {
+    KeyPlanVerifier::new(keys_for("plan"), Duration::ZERO)
+}
+
+fn reason<T>(result: Result<T, crate::Refused>) -> Reason {
+    result.err().expect("must be refused").audit_reason()
+}
+
+#[test]
+fn a_plan_signed_by_the_plan_key_that_names_the_asked_id_passes_with_its_exact_bytes() {
+    let verified = verifier()
+        .verify(&id_ok(), file(OK_PLAN), &hex_of(OK_SIG), now())
+        .unwrap();
+    assert_eq!(verified.bytes(), OK_PLAN);
+    assert_eq!(verified.id(), id_ok());
+    assert_eq!(verified.fingerprint(), PRINT_P.trim());
+}
+
+#[test]
+fn a_validly_signed_plan_of_another_install_is_refused_under_this_id() {
+    // the signature is good, the plan names the other id: a replay under the id of another install
+    assert_eq!(
+        reason(verifier().verify(&id_ok(), file(OTHER_PLAN), &hex_of(OTHER_SIG), now())),
+        Reason::PlanId
+    );
+    // and the same plan passes under its own id
+    assert!(
+        verifier()
+            .verify(&id_other(), file(OTHER_PLAN), &hex_of(OTHER_SIG), now())
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_plan_with_the_signature_of_another_plan_is_refused() {
+    assert_eq!(
+        reason(verifier().verify(&id_ok(), file(OK_PLAN), &hex_of(OTHER_SIG), now())),
+        Reason::Signature
+    );
+}
+
+#[test]
+fn a_key_of_another_role_cannot_sign_a_plan() {
+    let other = KeyPlanVerifier::new(keys_for("package"), Duration::ZERO);
+    assert_eq!(
+        reason(other.verify(&id_ok(), file(OK_PLAN), &hex_of(OK_SIG), now())),
+        Reason::Role
+    );
+}
+
+#[test]
+fn a_plan_over_the_bound_is_refused_before_anything_is_trusted() {
+    let big = vec![b'x'; usize::try_from(MAX_PLAN).unwrap() + 1];
+    assert_eq!(
+        reason(verifier().verify(&id_ok(), file(&big), &hex_of(OK_SIG), now())),
+        Reason::TooLarge
+    );
+}
+
+#[test]
+fn a_plan_that_names_the_id_only_after_its_first_line_is_refused_even_when_validly_signed() {
+    assert_eq!(
+        reason(verifier().verify(&id_ok(), file(LATE_PLAN), &hex_of(LATE_SIG), now())),
+        Reason::PlanId
+    );
+}
+
+#[test]
+fn a_plan_changed_after_it_was_signed_is_refused() {
+    let mut changed = b"comment\n".to_vec();
+    changed.extend_from_slice(OK_PLAN);
+    assert_eq!(
+        reason(verifier().verify(&id_ok(), file(&changed), &hex_of(OK_SIG), now())),
+        Reason::Signature
+    );
+}

@@ -38,6 +38,12 @@ pub enum Reason {
     Parser,
     /// The foreign crate PANICKED: refused, never trusted; this is a defect to report upstream, so the audit tells it apart.
     Panic,
+    /// The signed plan names another plan id than the one asked for, or has no `plan-id:` first line.
+    PlanId,
+    /// The plan is larger than the plan bound.
+    PlanTooBig,
+    /// The bytes read for the plan are not the bytes that were hashed (the file changed in between).
+    PlanChanged,
 }
 
 /// The one refusal.

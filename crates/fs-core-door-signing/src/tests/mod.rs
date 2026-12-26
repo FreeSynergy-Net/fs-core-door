@@ -4,6 +4,7 @@
 mod hostile_rows;
 #[cfg(unix)]
 mod keyfile_rows;
+mod plan_rows;
 mod policy_rows;
 mod support;
 mod verify_rows;

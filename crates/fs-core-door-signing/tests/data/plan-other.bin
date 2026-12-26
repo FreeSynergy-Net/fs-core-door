@@ -1,0 +1,2 @@
+plan-id: ffeeddccbbaa99887766554433221100
+rpm -U -- /var/cache/freesynergy/example.rpm
