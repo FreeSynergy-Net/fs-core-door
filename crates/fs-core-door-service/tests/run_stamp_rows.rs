@@ -265,3 +265,19 @@ fn the_record_of_runs_has_a_bound_and_a_known_run_still_passes() {
         declined("runs-full")
     );
 }
+
+#[test]
+fn an_asker_that_is_not_a_host_gets_no_run_stamp_and_a_limit_of_zero_is_one() {
+    let (counter, dir) = (Counter::at(200), private_dir());
+    let minter = minter(&counter, &dir).with_run_limit(0);
+    let parent = parent_of(&minter, "person:a");
+    let mut ai_named_like_a_host = run_ask(RUN);
+    ai_named_like_a_host.acting = Acting::Ai;
+    assert_eq!(
+        minter
+            .mint_run(&ai_named_like_a_host, &parent, &Yes)
+            .unwrap_err(),
+        declined("asker-not-host")
+    );
+    minter.mint_run(&run_ask(RUN), &parent, &Yes).unwrap();
+}
