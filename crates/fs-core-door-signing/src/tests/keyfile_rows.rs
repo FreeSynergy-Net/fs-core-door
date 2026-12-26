@@ -3,6 +3,7 @@
 //! Pattern: Test rows (the key file and its trust).
 
 use std::fs;
+use std::path::Path;
 use std::os::unix::fs::PermissionsExt;
 
 use fs_core_os::PathFloor;
@@ -113,4 +114,21 @@ fn a_file_over_the_bound_is_refused() {
         reason(TrustedKeys::load(&path, &PathFloor::Person)),
         Reason::KeyFile
     );
+}
+
+#[test]
+fn load_system_takes_only_the_one_system_data_place_as_anchor() {
+    // a folder beside or above the compiled place, an admin folder and a name that only starts like it are refused (no keys)
+    for path in [
+        "/etc/freesynergy/signing-keys",
+        "/usr/share/freesynergyevil/signing-keys",
+        "/usr/share/signing-keys",
+        "/usr/share/freesynergy/../signing-keys",
+    ] {
+        assert_eq!(
+            reason(TrustedKeys::load_system(Path::new(path))),
+            Reason::NoKeys,
+            "{path}"
+        );
+    }
 }

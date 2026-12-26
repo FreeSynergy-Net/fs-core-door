@@ -8,7 +8,7 @@
 //! bound is refused as a whole.
 
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use fs_core_os::{PathFloor, PathTarget};
 
@@ -151,20 +151,18 @@ impl TrustedKeys {
         Self::parse(&text)
     }
 
-    /// The key file of the installation: owned by root, on a way only root owns below the folder it lies in (the system floor of the
-    /// trusted-path part, whose anchors must lie below the compiled system folders). This is the ONLY public way to get trusted keys:
-    /// no caller can build trust from a text or from a file of its own user.
+    /// The key file of the installation: owned by root, on a way only root owns below the one compiled place of package-owned data
+    /// (`fs_core_os::SYSTEM_DATA`, the single anchor of the system floor; the file's own folder is never the anchor, so a path outside
+    /// that place is refused). This is the ONLY public way to get trusted keys: no caller can build trust from a text or from a file
+    /// of its own user.
     ///
     /// # Errors
     /// As [`TrustedKeys::load`].
     pub fn load_system(path: &Path) -> Result<Self, Refused> {
-        let anchor = path
-            .parent()
-            .ok_or_else(|| Refused::because(Reason::NoKeys))?;
         Self::load(
             path,
             &PathFloor::System {
-                anchors: vec![anchor.to_path_buf()],
+                anchors: vec![PathBuf::from(fs_core_os::SYSTEM_DATA)],
             },
         )
     }
