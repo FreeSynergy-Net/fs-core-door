@@ -1,0 +1,27 @@
+[package]
+name = "fs-core-door-wiring"
+description = "The wiring of the door: the real Seats (who a measured process is, from read-only seat records) and, in later heads, the real Decider (the guard chain, the rights and the ceilings); the one place that knows both the minter and the guard"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = ["freesynergy"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# `Acting`, `PeerFacts` and the names a seat carries.
+fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
+# `Reference`, `PersonRef`, `PartyKind`.
+fs-core-value = { version = "0.1.0", registry = "freesynergy" }
+# The `Seats` port and `Seated`, which this crate implements.
+fs-core-door-service = { version = "0.1.0", path = "../fs-core-door-service" }
+
+[dev-dependencies]
+# `Ticks`: the start time of a measured peer in the rows.
+fs-core-time = { version = "0.1.0", registry = "freesynergy" }
+# The in-memory adapters: TEST SUPPORT ONLY, never a normal dependency (the architecture row checks it).
+fs-core-door-wiring-kit = { path = "../fs-core-door-wiring-kit" }

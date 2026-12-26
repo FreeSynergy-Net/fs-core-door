@@ -1,0 +1,27 @@
+//! The wiring of the door: where the ports of the minter meet the records and the measured process.
+//!
+//! * [`SeatBook`]: the real `Seats` of the door socket. It looks the measured process up in READ-ONLY seat records
+//!   ([`SeatRecords`]) by uid and image and gives its [`Seated`]; no record, an unreadable record store, a record that breaks a rule
+//!   (a person seat for an image that takes no person's input, an AI or machine seat without a person as principal, a person seat
+//!   with a principal other than itself) gives NO seat, so no stamp. There is no default seat and no default right.
+//! * [`SeatRecords`], [`ImageId`], [`SeatRecord`], [`PeerImages`]: the ports and the values. The real adapter over the store is
+//!   another head; [the kit crate](https://docs.rs/fs-core-door-wiring-kit) holds the in-memory one for rows and is never a normal
+//!   dependency.
+//!
+//! The door reads seats through a read-only adapter and never asks itself for a stamp (the hosts need a door stamp to start, so the
+//! door cannot need one to read its own records).
+//!
+//! Pattern: Adapter (the `Seats` port over the records) with a Chain of fail-closed checks. Deviation: none.
+
+#![deny(missing_docs)]
+#![warn(clippy::pedantic)]
+
+#[cfg(unix)]
+mod book;
+mod image;
+mod record;
+
+#[cfg(unix)]
+pub use book::SeatBook;
+pub use image::{ImageId, PeerImages};
+pub use record::{RecordsError, SeatRecord, SeatRecords};

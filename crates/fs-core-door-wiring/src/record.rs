@@ -1,0 +1,48 @@
+//! The seat records and the port that reads them.
+//!
+//! Pattern: Repository (read-only). Whoever WRITES a record grants a stamp identity: writing is a human-only word of its own, not here.
+
+use fs_core_contract::Acting;
+use fs_core_contract::names::ParticipantName;
+use fs_core_value::{PersonRef, Reference};
+
+use crate::ImageId;
+
+/// What the door knows about one program of one user.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatRecord {
+    /// The user the program runs as.
+    pub uid: u32,
+    /// The program.
+    pub image: ImageId,
+    /// The actor the program is: the reference the stamps will carry as caller.
+    pub caller: Reference,
+    /// In which way it acts.
+    pub acting: Acting,
+    /// Its seat name.
+    pub seat: Option<ParticipantName>,
+    /// Its home.
+    pub home: Option<Reference>,
+    /// The person it answers to (required for every acting but `Person`).
+    pub principal: Option<PersonRef>,
+}
+
+/// The record store could not be read: every mint declines.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RecordsError;
+
+/// The seat records, READ-ONLY. An adapter that reads the store is a later head; the in-memory one is in the kit crate.
+pub trait SeatRecords {
+    /// The record of this program of this user.
+    ///
+    /// # Errors
+    /// [`RecordsError`] when the store cannot be read.
+    fn record_of(&self, uid: u32, image: &ImageId) -> Result<Option<SeatRecord>, RecordsError>;
+
+    /// Whether this program takes a person's real input (the compositor and the starter it launches): only such a program may hold a
+    /// `Person` seat.
+    ///
+    /// # Errors
+    /// [`RecordsError`] when the store cannot be read.
+    fn takes_person_input(&self, image: &ImageId) -> Result<bool, RecordsError>;
+}
