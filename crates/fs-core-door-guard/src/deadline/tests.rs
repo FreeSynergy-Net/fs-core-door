@@ -8,14 +8,15 @@ use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
 
 use super::*;
-use crate::{Chain, Evaluator, ModuleOperators, Truth};
+use crate::{ModuleOperators, Truth};
 
 use crate::chain_fakes::*;
 
 pub(super) const CEILING: Duration = Duration::from_millis(60);
 
 pub(super) fn deadline(ops: ModuleOperators, floor: Truth, max_live: usize) -> Deadline {
-    Deadline::with_max_live(Arc::new(chain(floor, ops)), CEILING, max_live).expect("in range")
+    let limits = DeadlineLimits::new(CEILING, max_live).expect("in range");
+    Deadline::new(Arc::new(chain(floor, ops)), limits)
 }
 
 pub(super) fn run(d: &Deadline) -> Result<Passed, Refused> {
@@ -48,21 +49,18 @@ pub(super) fn wait_for(what: impl Fn() -> bool) {
 }
 
 #[test]
-fn a_ceiling_out_of_range_is_refused_never_clamped() {
-    let chain = Arc::new(Chain::new(
-        Evaluator::new(Box::new(Floor(Truth::Yes))),
-        ModuleOperators::none(),
-    ));
-    assert!(Deadline::new(Arc::clone(&chain), Duration::ZERO).is_none());
-    assert!(
-        Deadline::new(
-            Arc::clone(&chain),
-            DEADLINE_CEILING + Duration::from_millis(1)
-        )
-        .is_none()
-    );
-    assert!(Deadline::with_max_live(Arc::clone(&chain), CEILING, 0).is_none());
-    assert!(Deadline::new(chain, DEADLINE_CEILING).is_some());
+fn the_slot_count_is_the_data_given_and_nothing_else() {
+    // No constant of the code sets the bound: the same limits with another count give another bound (a mutant with a fixed count fails).
+    for bound in [1, 3, 7] {
+        let release = Arc::new(AtomicBool::new(false));
+        let d = deadline(hanging(&release), Truth::Yes, bound);
+        for _ in 0..bound {
+            assert!(run(&d).is_err());
+        }
+        assert_eq!(d.live(), bound, "exactly the stated number of workers");
+        release.store(true, std::sync::atomic::Ordering::SeqCst);
+        wait_for(|| d.live() == 0 && d.stuck() == 0);
+    }
 }
 
 #[test]
