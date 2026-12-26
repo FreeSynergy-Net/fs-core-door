@@ -18,14 +18,9 @@ use std::thread;
 use std::time::Duration;
 
 use crate::{
-    ActorFacts, Chain, GuardRegistry, HighWaterMark, OperatorRef, Passed, RefusalCode, Refused,
-    Stopwatch, Target,
+    ActorFacts, Chain, DeadlineLimits, GuardRegistry, HighWaterMark, OperatorRef, Passed,
+    RefusalCode, Refused, Stopwatch, Target,
 };
-
-/// The longest deadline of one step: it must cover every operator of the chain, each within its own bound (at most two seconds).
-pub const DEADLINE_CEILING: Duration = Duration::from_secs(10);
-/// The most workers (in flight or stuck) that may live at once; past it the door refuses without starting one.
-pub const MAX_LIVE_DEFAULT: usize = 4;
 
 const RUNNING: u8 = 0;
 const DONE: u8 = 1;
@@ -57,27 +52,16 @@ impl Drop for Slot {
 }
 
 impl Deadline {
-    /// The chain with a `ceiling` for one step (data; at least one millisecond and at most [`DEADLINE_CEILING`]; a value outside is
-    /// refused, never clamped) and the default bound on stuck workers.
-    ///
-    ///
-    /// `None` when `ceiling` is out of range.
+    /// The chain under `limits` (the time of one step and the bound on live workers, both data of the wiring's limits table).
     #[must_use]
-    pub fn new(chain: Arc<Chain>, ceiling: Duration) -> Option<Self> {
-        Self::with_max_live(chain, ceiling, MAX_LIVE_DEFAULT)
-    }
-
-    /// As [`Deadline::new`] with a bound on live workers (at least one).
-    #[must_use]
-    pub fn with_max_live(chain: Arc<Chain>, ceiling: Duration, max_live: usize) -> Option<Self> {
-        let in_range = ceiling >= Duration::from_millis(1) && ceiling <= DEADLINE_CEILING;
-        (in_range && max_live >= 1).then(|| Self {
+    pub fn new(chain: Arc<Chain>, limits: DeadlineLimits) -> Self {
+        Self {
             chain,
-            ceiling,
-            max_live,
+            ceiling: limits.ceiling(),
+            max_live: limits.max_live(),
             live: Arc::new(AtomicUsize::new(0)),
             stuck: Arc::new(AtomicUsize::new(0)),
-        })
+        }
     }
 
     /// How many workers are past their deadline and still running.

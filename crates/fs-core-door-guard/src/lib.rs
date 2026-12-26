@@ -22,6 +22,7 @@ mod chain;
 #[cfg(test)]
 mod chain_fakes;
 mod deadline;
+mod deadline_limits;
 mod digest;
 mod digest_value;
 mod evaluate;
@@ -49,7 +50,8 @@ pub use actor::{StoredActor, person_actor};
 pub use base::PositiveRef;
 pub use bounds::{DEFAULT_MAX_DEPTH, DEFAULT_MAX_LISTED, DEFAULT_MAX_NODES, GuardBounds};
 pub use chain::{Chain, Stopwatch};
-pub use deadline::{DEADLINE_CEILING, Deadline, MAX_LIVE_DEFAULT};
+pub use deadline::Deadline;
+pub use deadline_limits::{DEADLINE_CEILING, DeadlineLimits, MAX_LIVE_CEILING};
 pub use digest::guard_set_digest;
 pub use digest_value::Digest;
 pub use evaluate::Evaluator;
