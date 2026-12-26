@@ -160,3 +160,45 @@ fn the_record_of_a_run_ends_with_its_parent() {
     let by_b = parent_of(&minter, "person:b");
     minter.mint_run(&run_ask(RUN), &by_b, &Yes).unwrap();
 }
+
+#[test]
+fn a_parent_not_yet_issued_on_this_counter_gives_no_stamp() {
+    let (counter, dir) = (Counter::at(200), private_dir());
+    let minter = minter(&counter, &dir);
+    let parent = parent_of(&minter, "person:a");
+    counter.set(100);
+    assert_eq!(
+        minter.mint_run(&run_ask(RUN), &parent, &Yes).unwrap_err(),
+        declined("parent-invalid")
+    );
+}
+
+/// The same counter and key, but another boot: a parent of the earlier boot is no use after a restart.
+struct OtherBoot(std::sync::Arc<Counter>);
+
+impl fs_core_contract::TicksSource for OtherBoot {
+    fn boot(&self) -> Option<fs_core_contract::BootId> {
+        use fs_core_value::CheckedName as _;
+        fs_core_contract::BootId::parse("boot-2").ok()
+    }
+    fn now(&self) -> Option<fs_core_contract::Ticks> {
+        self.0.now()
+    }
+}
+
+#[test]
+fn a_parent_of_an_earlier_boot_gives_no_stamp() {
+    let (counter, dir) = (Counter::at(200), private_dir());
+    let parent = parent_of(&minter(&counter, &dir), "person:a");
+    let later = Minter::new(
+        DoorKey::load(dir.path()).unwrap(),
+        std::sync::Arc::new(OtherBoot(counter)),
+        std::time::Duration::from_secs(300),
+        3,
+    )
+    .unwrap();
+    assert_eq!(
+        later.mint_run(&run_ask(RUN), &parent, &Yes).unwrap_err(),
+        declined("parent-invalid")
+    );
+}
