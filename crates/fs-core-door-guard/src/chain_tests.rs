@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use super::chain_fakes::*;
 use super::*;
+use crate::chain_fakes::*;
 use crate::{GuardProblem, InstanceName, OperatorKind, Scope};
 use fs_core_value::CheckedName;
 use std::sync::atomic::AtomicU32;

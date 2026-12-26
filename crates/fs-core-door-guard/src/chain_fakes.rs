@@ -10,13 +10,19 @@ use fs_core_contract::names::{ParticipantName, SeatKind};
 use fs_core_value::ObjectId;
 use fs_core_value::{CheckedName, CommandWord, KindName, ModuleName};
 
-use super::*;
+use std::time::Duration;
+
+use crate::module_operator::RequestFacts;
+use crate::{
+    ActorFacts, Chain, Evaluator, GuardRegistry, HighWaterMark, ModuleOperators, Stopwatch, Target,
+    Truth,
+};
 use crate::{
     ActorsFloor, Digest, FactsFailure, GuardRef, GuardRevision, InstanceName, ModuleOperator,
     OperatorKind, OperatorRef, PositiveRef, RegistryError, Scope, guard_set_digest,
 };
 
-pub(super) struct Empty;
+pub(crate) struct Empty;
 impl GuardRegistry for Empty {
     fn revision(&self) -> Result<GuardRevision, RegistryError> {
         Ok(GuardRevision::new(1))
@@ -32,7 +38,7 @@ impl GuardRegistry for Empty {
     }
 }
 
-pub(super) struct Floor(Truth);
+pub(crate) struct Floor(pub(crate) Truth);
 impl ActorsFloor for Floor {
     fn operator(&self) -> &OperatorRef {
         static_ref()
@@ -53,7 +59,7 @@ fn static_ref() -> &'static OperatorRef {
     })
 }
 
-pub(super) struct Who(ActorId);
+pub(crate) struct Who(ActorId);
 impl ActorFacts for Who {
     fn actor(&self) -> &ActorId {
         &self.0
@@ -63,7 +69,7 @@ impl ActorFacts for Who {
     }
 }
 
-pub(super) fn who() -> Who {
+pub(crate) fn who() -> Who {
     Who(ActorId::seat(
         ParticipantName::parse("ada").expect("a name"),
         SeatKind::parse("ai").expect("a kind"),
@@ -71,11 +77,11 @@ pub(super) fn who() -> Who {
 }
 
 /// A stopwatch that moves by `step` at every reading.
-pub(super) struct Steps(Mutex<Duration>, Duration);
+pub(crate) struct Steps(Mutex<Duration>, Duration);
 
 impl Steps {
     /// A stopwatch that moves by `step` at every reading.
-    pub(super) fn jumping(step: Duration) -> Self {
+    pub(crate) fn jumping(step: Duration) -> Self {
         Self(Mutex::new(Duration::ZERO), step)
     }
 }
@@ -87,15 +93,15 @@ impl Stopwatch for Steps {
     }
 }
 
-pub(super) fn quick() -> Steps {
+pub(crate) fn quick() -> Steps {
     Steps::jumping(Duration::from_micros(1))
 }
 
-pub(super) fn mark() -> HighWaterMark {
+pub(crate) fn mark() -> HighWaterMark {
     HighWaterMark::new(GuardRevision::new(1), 0, guard_set_digest(&[]))
 }
 
-pub(super) fn target(word: &str, kind: &str) -> Target {
+pub(crate) fn target(word: &str, kind: &str) -> Target {
     let mut id = [0_u8; 16];
     id[6] = 0x70;
     id[8] = 0x80;
@@ -107,7 +113,7 @@ pub(super) fn target(word: &str, kind: &str) -> Target {
     )
 }
 
-pub(super) fn scope(words: &[&str], kinds: &[&str]) -> Scope {
+pub(crate) fn scope(words: &[&str], kinds: &[&str]) -> Scope {
     Scope::new(
         words
             .iter()
@@ -121,15 +127,17 @@ pub(super) fn scope(words: &[&str], kinds: &[&str]) -> Scope {
     )
 }
 
-pub(super) enum Mode {
+pub(crate) enum Mode {
     Say(Truth),
     Panic,
+    /// Does not return until the flag is set (a module that hangs).
+    Hang(Arc<std::sync::atomic::AtomicBool>),
 }
 
-pub(super) struct Op {
-    pub(super) kind: OperatorKind,
-    pub(super) mode: Mode,
-    pub(super) calls: Arc<AtomicU32>,
+pub(crate) struct Op {
+    pub(crate) kind: OperatorKind,
+    pub(crate) mode: Mode,
+    pub(crate) calls: Arc<AtomicU32>,
 }
 
 impl ModuleOperator for Op {
@@ -138,18 +146,24 @@ impl ModuleOperator for Op {
     }
     fn judge(&self, _: &RequestFacts<'_>) -> Truth {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        match self.mode {
-            Mode::Say(truth) => truth,
+        match &self.mode {
+            Mode::Say(truth) => *truth,
             Mode::Panic => panic!("a module operator that panics"),
+            Mode::Hang(release) => {
+                while !release.load(Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                Truth::Yes
+            }
         }
     }
 }
 
-pub(super) fn module() -> ModuleName {
+pub(crate) fn module() -> ModuleName {
     ModuleName::parse("fs-module-note").expect("a module")
 }
 
-pub(super) fn register(
+pub(crate) fn register(
     ops: &mut ModuleOperators,
     mode: Mode,
     scope: Scope,
@@ -176,8 +190,8 @@ pub(super) fn register(
     calls
 }
 
-pub(super) const BOUND: Duration = Duration::from_millis(50);
+pub(crate) const BOUND: Duration = Duration::from_millis(50);
 
-pub(super) fn chain(floor: Truth, modules: ModuleOperators) -> Chain {
+pub(crate) fn chain(floor: Truth, modules: ModuleOperators) -> Chain {
     Chain::new(Evaluator::new(Box::new(Floor(floor))), modules)
 }
