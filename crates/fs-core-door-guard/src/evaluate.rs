@@ -152,7 +152,8 @@ impl Evaluator {
     ) -> Result<(), Refused> {
         let by = self.floor.operator();
         let said = catch_unwind(AssertUnwindSafe(|| {
-            self.floor.judge(rev, target, facts.actor())
+            self.floor
+                .judge(rev, target, facts.actor(), facts.origin_acting())
         }));
         match said {
             Ok(Ok(Truth::Yes)) => Ok(()),

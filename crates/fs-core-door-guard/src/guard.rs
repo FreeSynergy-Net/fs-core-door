@@ -4,6 +4,7 @@
 
 use crate::GuardRevision;
 use crate::Truth;
+use crate::origin::at_ai_ceiling;
 
 use super::{
     ActorFacts, Connective, FactsFailure, GuardBounds, GuardProblem, GuardTree, PositiveRef,
@@ -212,6 +213,13 @@ fn judge(
         } else {
             Truth::No
         }),
+        // A human-only base needs a PERSON ACTING: the origin is a person and the stamp is not a run. A run (even one a person started), an AI and
+        // a machine never satisfy it, whatever the principal and whatever the door's facts say.
+        GuardTree::Leaf(PositiveRef::Human)
+            if at_ai_ceiling(facts.origin_acting()) || facts.is_run() =>
+        {
+            Ok(Truth::No)
+        }
         GuardTree::Leaf(base) => facts.holds(rev, base),
         GuardTree::And(parts) => parts.iter().try_fold(Truth::Yes, |so_far, part| {
             judge(part, rev, facts).map(|next| so_far.and(next))

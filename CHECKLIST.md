@@ -40,4 +40,6 @@
 - [ ] Card (26.12.2026): one hanging module fills the shared slots of `Deadline` and then blocks every module: the wiring restarts the host of the module whose operator stays stuck (`Deadline::stuck()` above 0), or the door keeps one bound per module.
 - [ ] Card (26.12.2026): `Deadline::stuck()` can stay one too high for good when a worker panics between its answer and the state change and the caller then wins the late mark (reporting only; the bound rests on `live`): on drop, the slot moves the state from running to done when it is not late.
 - [ ] Card (26.12.2026): `crates/fs-core-door-guard/src/deadline_tests.rs` is over 200 lines: split it on the next touch of the crate.
+- [ ] Card (27.12.2026): the door's wiring implements `ActorFacts::origin_acting()` and `ActorFacts::is_run()` from `Verified::origin_acting()` and `Verified::acting() == Run` and passes the same origin to the floor; a row with a real run stamp of AI origin that the guard refuses for a human-only word and holds to the AI ceiling.
+- [ ] Card (27.12.2026): the deny row "a host reads `acting()` for an AI or machine decision" holds in the repos that have hosts, not only in this one: one scan in the release tool over every repo that links the door client, with the same allow list (the client and the service of the door).
 

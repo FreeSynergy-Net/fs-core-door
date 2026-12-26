@@ -24,6 +24,9 @@ pub enum ActingKind {
     Person,
     /// A seat (an AI, a bot) of this kind.
     Seat(SeatKind),
+    /// A run that a PERSON started: not that person acting, so it never meets a human-only rule. (A run that an AI or a machine started is told as a
+    /// seat of that kind.)
+    Run,
 }
 
 /// Pattern: Value Object - the read-only facts of one request a module operator gets: what is asked (the target) and what kind of actor asks.

@@ -35,6 +35,7 @@ mod module_operator;
 mod names;
 mod operator_kind;
 mod operator_ref;
+mod origin;
 mod passed;
 mod plain;
 mod problem;
@@ -66,6 +67,7 @@ pub use module_operator::{
 pub use names::{GroupName, InstanceName, MarkName};
 pub use operator_kind::{OPERATOR_KIND_MAX, OperatorKind};
 pub use operator_ref::OperatorRef;
+pub use origin::at_ai_ceiling;
 pub use passed::Passed;
 pub use problem::{Connective, GuardProblem};
 pub use refusal::{Differed, RefusalCode, Refused};

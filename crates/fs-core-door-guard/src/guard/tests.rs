@@ -19,11 +19,21 @@ fn member(name: &str) -> PositiveRef {
 struct Facts {
     actor: ActorId,
     human: Truth,
+    origin: fs_core_contract::Acting,
+    run: bool,
 }
 
 impl ActorFacts for Facts {
     fn actor(&self) -> &ActorId {
         &self.actor
+    }
+
+    fn origin_acting(&self) -> fs_core_contract::Acting {
+        self.origin
+    }
+
+    fn is_run(&self) -> bool {
+        self.run
     }
 
     fn holds(&self, _: GuardRevision, base: &PositiveRef) -> Result<Truth, FactsFailure> {
@@ -41,6 +51,8 @@ fn facts(human: Truth) -> Facts {
             SeatKind::parse("ai").expect("a kind"),
         ),
         human,
+        origin: fs_core_contract::Acting::Person,
+        run: false,
     }
 }
 
@@ -170,4 +182,44 @@ fn gaining_a_positive_fact_never_takes_a_pass_away() {
         guard.judge(rev, &facts(Truth::Yes)).expect("read"),
     );
     assert!(order(no) <= order(open) && order(open) <= order(yes));
+}
+
+#[test]
+fn a_human_only_base_is_never_met_by_an_origin_that_is_not_a_person() {
+    use fs_core_contract::Acting;
+    let guard = Guard::new(leaf(PositiveRef::Human)).expect("a guard");
+    for origin in [Acting::Ai, Acting::Machine, Acting::Run] {
+        let mut who = facts(Truth::Yes);
+        who.origin = origin;
+        assert_eq!(
+            guard.judge(GuardRevision::new(1), &who),
+            Ok(Truth::No),
+            "{origin:?} must not pass a human-only base, whatever the facts say"
+        );
+    }
+    let person = facts(Truth::Yes);
+    assert_eq!(guard.judge(GuardRevision::new(1), &person), Ok(Truth::Yes));
+}
+
+#[test]
+fn a_person_origin_does_not_open_a_guard_the_facts_refuse() {
+    let guard = Guard::new(leaf(PositiveRef::Human)).expect("a guard");
+    assert_eq!(
+        guard.judge(GuardRevision::new(1), &facts(Truth::No)),
+        Ok(Truth::No)
+    );
+}
+
+#[test]
+fn a_run_that_a_person_started_never_meets_a_human_only_base() {
+    let guard = Guard::new(leaf(PositiveRef::Human)).expect("a guard");
+    let mut run = facts(Truth::Yes);
+    run.run = true;
+    assert_eq!(
+        guard.judge(GuardRevision::new(1), &run),
+        Ok(Truth::No),
+        "a person-origin run is not the person acting"
+    );
+    run.run = false;
+    assert_eq!(guard.judge(GuardRevision::new(1), &run), Ok(Truth::Yes));
 }

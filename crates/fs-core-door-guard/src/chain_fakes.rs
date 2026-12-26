@@ -43,7 +43,13 @@ impl ActorsFloor for Floor {
     fn operator(&self) -> &OperatorRef {
         static_ref()
     }
-    fn judge(&self, _: GuardRevision, _: &Target, _: &ActorId) -> Result<Truth, FactsFailure> {
+    fn judge(
+        &self,
+        _: GuardRevision,
+        _: &Target,
+        _: &ActorId,
+        _: fs_core_contract::Acting,
+    ) -> Result<Truth, FactsFailure> {
         Ok(self.0)
     }
 }
@@ -59,10 +65,16 @@ fn static_ref() -> &'static OperatorRef {
     })
 }
 
-pub(crate) struct Who(ActorId);
+pub(crate) struct Who(pub(crate) ActorId, pub(crate) fs_core_contract::Acting);
 impl ActorFacts for Who {
     fn actor(&self) -> &ActorId {
         &self.0
+    }
+    fn origin_acting(&self) -> fs_core_contract::Acting {
+        self.1
+    }
+    fn is_run(&self) -> bool {
+        false
     }
     fn holds(&self, _: GuardRevision, _: &PositiveRef) -> Result<Truth, FactsFailure> {
         Ok(Truth::No)
@@ -70,10 +82,13 @@ impl ActorFacts for Who {
 }
 
 pub(crate) fn who() -> Who {
-    Who(ActorId::seat(
-        ParticipantName::parse("ada").expect("a name"),
-        SeatKind::parse("ai").expect("a kind"),
-    ))
+    Who(
+        ActorId::seat(
+            ParticipantName::parse("ada").expect("a name"),
+            SeatKind::parse("ai").expect("a kind"),
+        ),
+        fs_core_contract::Acting::Ai,
+    )
 }
 
 /// A stopwatch that moves by `step` at every reading.

@@ -12,9 +12,8 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::Duration;
 
-use fs_core_contract::ActorId;
-
-use crate::module_operator::{ActingKind, RequestFacts};
+use crate::module_operator::RequestFacts;
+use crate::origin::acting_kind;
 use crate::{
     ActorFacts, Evaluator, GuardRegistry, HighWaterMark, ModuleOperators, Passed, RefusalCode,
     Refused, Target, Truth,
@@ -53,7 +52,7 @@ impl Chain {
         watch: &dyn Stopwatch,
     ) -> Result<Passed, Refused> {
         let passed = self.door.evaluate(registry, facts, mark, target)?;
-        let acting = acting_kind(facts.actor());
+        let acting = acting_kind(facts.actor(), facts.origin_acting(), facts.is_run());
         let request = RequestFacts::new(target, &acting);
         for operator in self.modules.all() {
             if !operator.applies_to(target) {
@@ -74,13 +73,6 @@ impl Chain {
             }
         }
         Ok(passed)
-    }
-}
-
-fn acting_kind(actor: &ActorId) -> ActingKind {
-    match actor {
-        ActorId::Seat { kind, .. } => ActingKind::Seat(kind.clone()),
-        _ => ActingKind::Person,
     }
 }
 

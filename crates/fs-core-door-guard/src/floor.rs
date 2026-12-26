@@ -5,6 +5,8 @@
 use crate::GuardRevision;
 use crate::Truth;
 
+use fs_core_contract::Acting;
+
 use super::{ActorId, FactsFailure, OperatorRef, Target};
 
 /// Pattern: Strategy - the compiled actors guard (G6): always applies, can only say yes, no or open, and is AND-ed with every
@@ -14,7 +16,8 @@ pub trait ActorsFloor: Send + Sync {
     /// Which operator this floor is (named in its refusals).
     fn operator(&self) -> &OperatorRef;
 
-    /// The floor's answer for `actor` acting on `target`, read at `rev`; only `Yes` passes.
+    /// The floor's answer for `actor` acting on `target`, read at `rev`; only `Yes` passes. `origin` is the kind of the actor that started the
+    /// chain: a floor that decides about an AI or a machine reads it, not the actor id (a run is not a seat).
     ///
     /// # Errors
     /// [`FactsFailure`]: the door refuses.
@@ -23,5 +26,6 @@ pub trait ActorsFloor: Send + Sync {
         rev: GuardRevision,
         target: &Target,
         actor: &ActorId,
+        origin: Acting,
     ) -> Result<Truth, FactsFailure>;
 }
