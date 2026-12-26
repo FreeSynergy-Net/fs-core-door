@@ -20,6 +20,7 @@ mod epoch_files;
 mod epochs;
 mod public;
 mod refusal;
+mod seat_file;
 mod seats;
 mod switches;
 
@@ -28,8 +29,11 @@ pub use epoch_files::KeyFileEpochs;
 pub use epochs::{EpochStore, Epochs, StoreFailure};
 pub use public::{PublicRefused, PublicWords};
 pub use refusal::{LOGIN_NEEDED, LoginNeeded};
+pub use seat_file::{MAX_SEAT_FILE, MAX_SEATS, SeatFile, SeatFileRefused};
 pub use seats::{AiSeat, AiSeats, SeatsFailure};
 pub use switches::{Switches, SwitchesFailure};
 
+#[cfg(test)]
+mod seat_file_tests;
 #[cfg(test)]
 mod tests;
