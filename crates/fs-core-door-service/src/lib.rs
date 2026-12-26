@@ -24,4 +24,4 @@ pub use key::{DoorKey, KeyError, is_ours};
 #[cfg(unix)]
 pub use minter::{Decider, Declined, MintError, MintRequest, Minter};
 #[cfg(unix)]
-pub use server::{Ask, Seated, Seats, serve_door};
+pub use server::{Seated, Seats, serve_door};

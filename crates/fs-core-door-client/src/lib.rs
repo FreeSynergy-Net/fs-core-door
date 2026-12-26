@@ -15,12 +15,14 @@
 #![deny(missing_docs)]
 #![warn(clippy::pedantic)]
 
+mod ask;
 mod client;
 mod epoch;
 mod host;
 mod owner;
 mod refusal;
 
+pub use ask::{Ask, request_stamp};
 pub use client::{DoorClient, LIFE_CEILING, Verified, WriteGrant};
 pub use epoch::{EPOCH_DOMAIN_TAG, EpochView, SignedEpoch, epoch_bytes};
 pub use fs_core_connector::{Checker, ConnectionFacts, Signed};

@@ -36,6 +36,8 @@ pub enum Reason {
     WritesStopped,
     /// The caller is not the owner of this installation, or does not act as a person for themselves.
     NotOwner,
+    /// The door gave no stamp for an ask: it declined, the connection broke, or the answer was not a stamp.
+    Asked,
 }
 
 /// The one refusal the caller sees, whatever the [`Reason`].

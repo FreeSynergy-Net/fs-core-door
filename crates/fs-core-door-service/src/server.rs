@@ -8,11 +8,9 @@
 
 use fs_core_connector::{Answer, Checker, ConnectionFacts, Handler, Message, Signed};
 use fs_core_contract::Acting;
-use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
-use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
-use fs_core_value::CheckedName as _;
+use fs_core_door_client::Ask;
 use fs_core_value::{PersonRef, Reference};
 
 use crate::{Decider, MintRequest, Minter};
@@ -59,72 +57,6 @@ impl Checker for Asking {
     ) -> Result<Asker, Self::Reason> {
         Ok(Asker(*facts))
     }
-}
-
-/// The ask on the wire: version byte 1, the audience (two-byte length and text), the 16 bytes of the connection id, a flag byte and,
-/// when it is 1, the person to act for (two-byte length and text).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ask {
-    /// The host the stamp is for.
-    pub audience: HostName,
-    /// The id that host gave the connection.
-    pub connection: ConnectionId,
-    /// The person to act for (a delegated stamp).
-    pub delegated: Option<Reference>,
-}
-
-impl Ask {
-    /// The bytes of the ask.
-    #[must_use]
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut out = vec![1];
-        text(&mut out, self.audience.as_str());
-        out.extend_from_slice(self.connection.as_bytes());
-        match &self.delegated {
-            None => out.push(0),
-            Some(person) => {
-                out.push(1);
-                text(&mut out, &person.canonical());
-            }
-        }
-        out
-    }
-
-    /// Reads the ask strictly; `None` for anything else.
-    #[must_use]
-    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
-        let (version, rest) = bytes.split_first()?;
-        let (audience, rest) = read_text(rest).filter(|_| *version == 1)?;
-        let (id, rest) = rest.split_first_chunk::<16>()?;
-        let (flag, rest) = rest.split_first()?;
-        let delegated = match flag {
-            0 if rest.is_empty() => None,
-            1 => {
-                let (person, rest) = read_text(rest)?;
-                rest.is_empty().then_some(())?;
-                Some(Reference::parse(&person).ok()?)
-            }
-            _ => return None,
-        };
-        Some(Self {
-            audience: HostName::parse(&audience).ok()?,
-            connection: ConnectionId::from_bytes(*id),
-            delegated,
-        })
-    }
-}
-
-fn text(out: &mut Vec<u8>, value: &str) {
-    out.extend_from_slice(&u16::try_from(value.len()).unwrap_or(u16::MAX).to_be_bytes());
-    out.extend_from_slice(value.as_bytes());
-}
-
-fn read_text(bytes: &[u8]) -> Option<(String, &[u8])> {
-    let (length, rest) = bytes.split_first_chunk::<2>()?;
-    let length = usize::from(u16::from_be_bytes(*length));
-    (rest.len() >= length).then_some(())?;
-    let (value, rest) = rest.split_at(length);
-    Some((String::from_utf8(value.to_vec()).ok()?, rest))
 }
 
 /// The handler of the door socket: asks the seats, then the decider, then signs. Private: the only way to serve the door socket is

@@ -15,8 +15,8 @@ use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
 use fs_core_contract::names::HostName;
-use fs_core_door_client::{DoorClient, Verified, serve_host};
-use fs_core_door_service::{Ask, DoorKey, Minter, Seated, Seats, serve_door};
+use fs_core_door_client::{Ask, DoorClient, Reason, Verified, request_stamp, serve_host};
+use fs_core_door_service::{DoorKey, Minter, Seated, Seats, serve_door};
 use fs_core_os::PeerError;
 use fs_core_value::CheckedName;
 use fs_core_value::Reference;
@@ -219,4 +219,26 @@ fn an_ask_reads_back_as_written_and_nothing_else() {
     other_version[0] = 2;
     assert!(Ask::from_bytes(&other_version).is_none());
     assert!(Ask::from_bytes(&[]).is_none());
+}
+
+fn ask_of(connection: ConnectionId) -> Ask {
+    Ask::from_bytes(&ask_for(connection)).unwrap()
+}
+
+#[test]
+fn request_stamp_is_the_host_side_call_and_its_stamp_is_accepted_by_the_host() {
+    let mut f = fixture(true, peer(), peer(), peer());
+    let signed = request_stamp(&mut f.asker, &ask_of(f.host.connection())).unwrap();
+    assert_eq!(
+        f.host.call(Some(signed), b"hi".to_vec()).unwrap(),
+        b"person:a:hi"
+    );
+}
+
+#[test]
+fn request_stamp_gives_the_one_refusal_when_the_door_says_no() {
+    let mut f = fixture(false, peer(), peer(), peer());
+    let refused = request_stamp(&mut f.asker, &ask_of(f.host.connection())).unwrap_err();
+    assert_eq!(refused.audit_reason(), Reason::Asked);
+    assert_eq!(refused.to_string(), "refused");
 }
