@@ -47,6 +47,7 @@ fn record(path: &str, acting: Acting, principal: Option<PersonRef>) -> SeatRecor
         seat: Some(ParticipantName::parse("seat-a").unwrap()),
         home: None,
         principal,
+        audiences: vec![],
     }
 }
 

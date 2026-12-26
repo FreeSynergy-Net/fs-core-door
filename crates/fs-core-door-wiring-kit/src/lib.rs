@@ -5,6 +5,10 @@
 
 mod images;
 mod records;
+mod registry;
+mod rights;
 
 pub use images::FixedImage;
 pub use records::InMemoryRecords;
+pub use registry::TestRegistry;
+pub use rights::InMemoryRights;

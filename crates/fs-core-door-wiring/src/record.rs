@@ -3,7 +3,7 @@
 //! Pattern: Repository (read-only). Whoever WRITES a record grants a stamp identity: writing is a human-only word of its own, not here.
 
 use fs_core_contract::Acting;
-use fs_core_contract::names::ParticipantName;
+use fs_core_contract::names::{HostName, ParticipantName};
 use fs_core_value::{PersonRef, Reference};
 
 use crate::ImageId;
@@ -25,6 +25,8 @@ pub struct SeatRecord {
     pub home: Option<Reference>,
     /// The person it answers to (required for every acting but `Person`).
     pub principal: Option<PersonRef>,
+    /// The hosts this seat may ask a stamp for; anything else is refused before the guard. Empty = none.
+    pub audiences: Vec<HostName>,
 }
 
 /// The record store could not be read: every mint declines.
@@ -38,6 +40,18 @@ pub trait SeatRecords {
     /// # Errors
     /// [`RecordsError`] when the store cannot be read.
     fn record_of(&self, uid: u32, image: &ImageId) -> Result<Option<SeatRecord>, RecordsError>;
+
+    /// The hosts the seat of this program of this user may ask a stamp for; `None` when there is no such record.
+    ///
+    /// # Errors
+    /// [`RecordsError`] when the store cannot be read.
+    fn audiences_of(
+        &self,
+        uid: u32,
+        image: &ImageId,
+    ) -> Result<Option<Vec<HostName>>, RecordsError> {
+        Ok(self.record_of(uid, image)?.map(|record| record.audiences))
+    }
 
     /// Whether this program takes a person's real input (the compositor and the starter it launches): only such a program may hold a
     /// `Person` seat.

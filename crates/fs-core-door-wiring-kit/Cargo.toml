@@ -13,5 +13,6 @@ publish = false
 workspace = true
 
 [dependencies]
+fs-core-door-guard = { version = "0.1.0", path = "../fs-core-door-guard" }
 fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
 fs-core-door-wiring = { version = "0.1.0", path = "../fs-core-door-wiring" }

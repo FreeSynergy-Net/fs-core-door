@@ -68,7 +68,7 @@ pub fn ask() -> MintRequest {
 pub struct Yes;
 
 impl Decider for Yes {
-    fn decide(&self, _ask: &MintRequest, _epoch: u64) -> Result<(), Declined> {
+    fn decide(&self, _ask: &MintRequest, _origin: Acting, _epoch: u64) -> Result<(), Declined> {
         Ok(())
     }
 }
@@ -76,7 +76,7 @@ impl Decider for Yes {
 pub struct No(pub &'static str);
 
 impl Decider for No {
-    fn decide(&self, _ask: &MintRequest, _epoch: u64) -> Result<(), Declined> {
+    fn decide(&self, _ask: &MintRequest, _origin: Acting, _epoch: u64) -> Result<(), Declined> {
         Err(Declined(self.0))
     }
 }

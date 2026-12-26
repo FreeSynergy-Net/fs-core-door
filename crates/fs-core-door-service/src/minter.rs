@@ -77,11 +77,13 @@ pub struct Declined(pub &'static str);
 
 /// Whether this connection may have this stamp: the guard chain, the read model and the confirmations of the door.
 pub trait Decider {
-    /// Judges the request under the rights epoch read ONCE before the decision; the stamp carries exactly that epoch.
+    /// Judges the request under the rights epoch read ONCE before the decision; the stamp carries exactly that epoch. `origin` is the kind
+    /// of the actor that started the chain the stamp belongs to (the own acting of a stamp that is not a run; for a run the origin of the
+    /// VERIFIED parent, never from the ask): every decision about an AI or a machine reads it, not `ask.acting`.
     ///
     /// # Errors
     /// [`Declined`] with the code for the audit.
-    fn decide(&self, ask: &MintRequest, epoch: u64) -> Result<(), Declined>;
+    fn decide(&self, ask: &MintRequest, origin: Acting, epoch: u64) -> Result<(), Declined>;
 }
 
 /// Why nothing was signed.
@@ -185,7 +187,9 @@ impl Minter {
         // The epoch is read ONCE, before the decision, and the stamp carries that very value: a right that changes while the
         // decider runs raises the epoch, so a stamp made on the old decision is already older than the epoch clients hear.
         let epoch = self.epoch();
-        decider.decide(ask, epoch).map_err(MintError::Declined)?;
+        decider
+            .decide(ask, origin.0, epoch)
+            .map_err(MintError::Declined)?;
         let principal = principal_of(ask).map_err(MintError::Declined)?;
         let (boot, now) = self.counter()?;
         let mut nonce = vec![0_u8; 16];

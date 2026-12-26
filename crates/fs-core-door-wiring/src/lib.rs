@@ -18,10 +18,17 @@
 
 #[cfg(unix)]
 mod book;
+mod decider;
+mod floor;
 mod image;
 mod record;
+mod rights;
 
 #[cfg(unix)]
 pub use book::SeatBook;
+#[cfg(unix)]
+pub use decider::{ChainDecider, InstantWatch};
+pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 pub use record::{RecordsError, SeatRecord, SeatRecords};
+pub use rights::{MintFacts, RightsSource};

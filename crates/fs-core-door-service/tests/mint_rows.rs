@@ -153,6 +153,7 @@ impl fs_core_door_service::Decider for Raising<'_> {
     fn decide(
         &self,
         _ask: &fs_core_door_service::MintRequest,
+        _origin: fs_core_contract::Acting,
         _epoch: u64,
     ) -> Result<(), Declined> {
         self.1.lock().unwrap().push(self.0.raise_epoch().unwrap());
