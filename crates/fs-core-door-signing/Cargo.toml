@@ -1,0 +1,27 @@
+[package]
+name = "fs-core-door-signing"
+description = "The door signing crate: verifies a detached OpenPGP signature of a staged file against a root-owned list of pinned keys; verifying only, nothing is signed here"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = ["freesynergy"]
+
+[lints]
+workspace = true
+
+[dependencies]
+# The foreign OpenPGP crate, wrapped and never forked: pinned exactly, no default features (no compression), verifying only.
+pgp = { version = "=0.23.1", default-features = false }
+# The instant of the key file (`Utc`).
+fs-core-time = { version = "0.1.0", registry = "freesynergy" }
+# `check_trusted_path`: the root-owned key file and its folder.
+fs-core-os = { version = "0.1.0", registry = "freesynergy" }
+
+# `open` with the link not followed.
+rustix = { version = "1", default-features = false, features = ["fs", "std"] }
+
+[dev-dependencies]
+tempfile = "3"

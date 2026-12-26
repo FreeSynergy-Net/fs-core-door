@@ -1,0 +1,8 @@
+//! The rows of this crate. They are unit tests on purpose: the key text and the key file of another owner are crate-private, so no
+//! caller outside can build trust from them.
+
+mod hostile_rows;
+mod keyfile_rows;
+mod policy_rows;
+mod support;
+mod verify_rows;
