@@ -13,7 +13,8 @@ use fs_core_value::{PartyKind, PersonRef, Reference};
 
 use crate::{
     AI_CEILING, AiSeat, AiSeats, EpochStore, Epochs, LOGIN_NEEDED, Lifetime, Login, LoginNeeded,
-    Parts, PublicWords, SeatsFailure, SessionBook, StoreFailure, Switches, SwitchesFailure,
+    MAX_SESSIONS, Parts, PublicWords, SeatsFailure, SessionBook, StoreFailure, Switches,
+    SwitchesFailure,
 };
 
 fn person(n: u8) -> PersonRef {
@@ -96,7 +97,7 @@ impl Switches for Switch {
         self.mcp.get()
     }
 
-    fn stop_ki(&self) -> Result<bool, SwitchesFailure> {
+    fn stop_ai(&self) -> Result<bool, SwitchesFailure> {
         self.stop.get()
     }
 }
@@ -457,7 +458,7 @@ fn the_switches_are_read_live_and_a_switch_that_cannot_be_read_is_closed() {
     assert!(
         book.check(&connection(1), &peer(4242), &w.parts(&epochs))
             .is_err(),
-        "STOP KI pulled"
+        "STOP AI pulled"
     );
     assert_eq!(
         book.login(&ask(2, "claude-strategy"), &w.parts(&epochs)),
@@ -540,4 +541,36 @@ fn the_public_list_parses_strictly_enough() {
         list.answers_without_session("help", true) && list.answers_without_session("version", true)
     );
     assert!(!list.answers_without_session("with space", true));
+}
+
+#[test]
+fn the_book_has_a_ceiling_and_a_login_sweeps_the_ended_sessions() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    let on = |n: usize| {
+        let mut login = ask(1, "claude-reader");
+        let bytes = u16::try_from(n).unwrap().to_be_bytes();
+        let mut id = [0_u8; 16];
+        id[..2].copy_from_slice(&bytes);
+        login.connection = ConnectionId::from_bytes(id);
+        login
+    };
+    for n in 0..MAX_SESSIONS {
+        book.login(&on(n), &w.parts(&epochs)).unwrap();
+    }
+    assert_eq!(book.len(), MAX_SESSIONS);
+    assert_eq!(
+        book.login(&on(MAX_SESSIONS), &w.parts(&epochs)),
+        Err(LoginNeeded),
+        "past the ceiling a login is refused"
+    );
+    assert_eq!(
+        book.login(&on(0), &w.parts(&epochs)),
+        Ok(()),
+        "a new login on a held connection replaces its session and needs no room"
+    );
+    w.clock.set_ticks(Duration::from_secs(100 + 2 * 3600));
+    book.login(&on(MAX_SESSIONS), &w.parts(&epochs)).unwrap();
+    assert_eq!(book.len(), 1, "the ended sessions were swept");
 }

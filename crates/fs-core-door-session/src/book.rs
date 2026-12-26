@@ -26,6 +26,10 @@ use crate::switches::Switches;
 /// The longest an AI session may live, whatever a setting says (the ceiling lives in code and can only be lowered).
 pub const AI_CEILING: Duration = Duration::from_hours(1);
 
+/// The most sessions the door holds at once. A session that ended is swept at the next login; a login past this number is refused
+/// (the same [`LoginNeeded`]), so a program that opens many connections cannot grow the book without bound.
+pub const MAX_SESSIONS: usize = 256;
+
 /// The lifetime asked by the human-only setting (the default is one hour); the effective lifetime never passes [`AI_CEILING`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Lifetime(Duration);
@@ -122,7 +126,8 @@ impl Session {
     }
 }
 
-/// The sessions of the door.
+/// The sessions of the door. It only answers who is logged in: the host still applies the access switch of AIs and the rule that an AI
+/// never destroys on top of the words of a seat; a seat word is a ceiling, never a grant.
 #[derive(Debug, Default)]
 pub struct SessionBook {
     sessions: HashMap<ConnectionId, Session>,
@@ -130,7 +135,7 @@ pub struct SessionBook {
 
 /// The switches are read live; a switch that cannot be read is "closed".
 fn switches_open(switches: &dyn Switches) -> Result<(), LoginNeeded> {
-    match (switches.mcp_enabled(), switches.stop_ki()) {
+    match (switches.mcp_enabled(), switches.stop_ai()) {
         (Ok(true), Ok(false)) => Ok(()),
         _ => Err(LoginNeeded),
     }
@@ -164,6 +169,11 @@ impl SessionBook {
         let ends = now
             .checked_add(parts.lifetime.effective())
             .ok_or(LoginNeeded)?;
+        self.sessions
+            .retain(|_, held| held.boot == boot && now < held.ends);
+        if self.sessions.len() >= MAX_SESSIONS {
+            return Err(LoginNeeded);
+        }
         self.sessions.insert(
             ask.connection,
             Session {

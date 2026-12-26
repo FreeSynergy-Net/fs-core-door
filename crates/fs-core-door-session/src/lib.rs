@@ -6,7 +6,7 @@
 //! * [`AiSeats`]: the registered AI seats, read-only (registering, widening and re-vouching are human-only words of their own).
 //! * [`Epochs`] over the port [`EpochStore`]: one epoch per seat, stored and only rising; a change raises it, a change of a voucher
 //!   raises every seat the person vouches for ([`Epochs::raise_vouched`]).
-//! * [`Switches`]: `fs.mcp.enabled` and "STOP KI", read LIVE at every login and every check.
+//! * [`Switches`]: `fs.mcp.enabled` and "STOP AI", read LIVE at every login and every check.
 //! * [`PublicWords`]: the words that answer without a session: declared public by the sheet AND on the door's allow list.
 //!
 //! Pattern: Chain of fail-closed checks behind one Null answer (`LoginNeeded` carries no reason); Repository ports read-only.
@@ -24,7 +24,7 @@ mod seat_file;
 mod seats;
 mod switches;
 
-pub use book::{AI_CEILING, Lifetime, Login, Parts, Session, SessionBook};
+pub use book::{AI_CEILING, Lifetime, Login, MAX_SESSIONS, Parts, Session, SessionBook};
 pub use epoch_files::KeyFileEpochs;
 pub use epochs::{EpochStore, Epochs, StoreFailure};
 pub use public::{PublicRefused, PublicWords};
