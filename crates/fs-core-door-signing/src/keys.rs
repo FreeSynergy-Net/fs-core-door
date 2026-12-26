@@ -7,17 +7,10 @@
 //! and `revoked <fingerprint>`. Fingerprints are lower-case hex. A line that is none of these, a double entry or a file over the
 //! bound is refused as a whole.
 
-#[cfg(unix)]
-use std::fs::File;
-#[cfg(unix)]
 use std::io::Read;
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
-#[cfg(unix)]
 use std::path::Path;
 
-#[cfg(unix)]
-use rustix::fs::{Mode, OFlags};
+use fs_core_os::{PathFloor, PathTarget};
 
 use fs_core_time::Utc;
 
@@ -130,30 +123,24 @@ impl TrustedKeys {
         Ok(keys)
     }
 
-    /// Reads the key file at `path`: the folder and the file must pass `check_trusted_path`, the file must be owned by `owner` (the
-    /// system owner is 0; the rows of this crate pass their own user) and not writable by group or others, and it is read once from the open
-    /// handle up to [`MAX_KEY_FILE`].
+    /// Reads the key file at `path`: the whole way and the file are judged by the trusted-path part of the node of this build (by
+    /// handle, no link followed, `floor` says who may own the way), and the file is read once from that judged handle up to
+    /// [`MAX_KEY_FILE`]. A family whose node has no such part refuses (fail closed).
     ///
     /// # Errors
-    /// [`Refused`]: `NoKeys` when the file is missing, not on a trusted path, not owned by `owner` or writable; `KeyFile` when it does
-    /// not read.
-    #[cfg(unix)]
-    pub(crate) fn load(path: &Path, owner: u32) -> Result<Self, Refused> {
-        let none = || Refused::because(Reason::NoKeys);
-        fs_core_os::check_trusted_path(path.parent().ok_or_else(none)?).map_err(|_| none())?;
-        // A link is refused: the file is opened with the link not followed.
-        let file = File::from(
-            rustix::fs::open(
-                path,
-                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                Mode::empty(),
-            )
-            .map_err(|_| none())?,
-        );
-        let meta = file.metadata().map_err(|_| none())?;
-        if !meta.is_file() || meta.uid() != owner || meta.mode() & 0o022 != 0 {
-            return Err(none());
-        }
+    /// [`Refused`]: `NoKeys` when the file is missing, not on a trusted path, not owned as the floor says or writable; `KeyFile` when
+    /// it does not read.
+    pub(crate) fn load(path: &Path, floor: &PathFloor) -> Result<Self, Refused> {
+        let refuse = || Refused::because(Reason::NoKeys);
+        let node = fs_core_os::this_node();
+        let judged = node
+            .trusted_path()
+            .judge(path, floor, PathTarget::File)
+            .map_err(|_| refuse())?;
+        let file = node
+            .file_handle()
+            .reopen_for_read(&judged)
+            .map_err(|_| refuse())?;
         let mut text = String::new();
         file.take(MAX_KEY_FILE + 1)
             .read_to_string(&mut text)
@@ -164,14 +151,22 @@ impl TrustedKeys {
         Self::parse(&text)
     }
 
-    /// The key file of the installation: owned by root (0). This is the ONLY public way to get trusted keys: no caller can build trust
-    /// from a text or from a file of its own user.
+    /// The key file of the installation: owned by root, on a way only root owns below the folder it lies in (the system floor of the
+    /// trusted-path part, whose anchors must lie below the compiled system folders). This is the ONLY public way to get trusted keys:
+    /// no caller can build trust from a text or from a file of its own user.
     ///
     /// # Errors
     /// As [`TrustedKeys::load`].
-    #[cfg(unix)]
     pub fn load_system(path: &Path) -> Result<Self, Refused> {
-        Self::load(path, 0)
+        let anchor = path
+            .parent()
+            .ok_or_else(|| Refused::because(Reason::NoKeys))?;
+        Self::load(
+            path,
+            &PathFloor::System {
+                anchors: vec![anchor.to_path_buf()],
+            },
+        )
     }
 
     /// Whether the clock may be believed: not behind the latest time the file has seen.

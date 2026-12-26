@@ -1,32 +1,27 @@
 //! The real door client behind the connector's serve loop: a call reaches the handler only as this client's `Verified`, and every
 //! refusal is the same bytes on the wire.
 
-#![cfg(unix)]
+#![cfg(all(unix, fs_core_os_fake))]
 
 mod support;
 
-use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
 use fs_core_connector::frame::{read_frame, write_frame};
 use fs_core_connector::{
-    Accepted, Answer, Audit, CallError, Client, ConnectionFacts, Handler, Message, PeerLookup,
-    REFUSED_REPLY, accept,
+    Accepted, Answer, Audit, CallError, Client, ConnectionFacts, Handler, Message, REFUSED_REPLY,
+    accept_with_node,
 };
 use fs_core_contract::PeerFacts;
 use fs_core_door_client::{Verified, serve_host};
-use fs_core_os::PeerError;
+use fs_core_os::fake::{FakeNode, link_pair};
+use fs_core_os::{AwayReason, Link, Refusal};
 use support::{Counter, client, key, parts, peer, sign};
 
-struct Same;
-
-impl PeerLookup for Same {
-    fn facts(&self, _socket: &UnixStream) -> Result<PeerFacts, PeerError> {
-        Ok(peer())
-    }
-    fn same_user(&self, _peer: &PeerFacts) -> bool {
-        true
-    }
+/// A scripted node whose peer is the fixed test peer and runs as the same user as this process.
+fn same() -> FakeNode {
+    let peer: PeerFacts = peer();
+    FakeNode::new(Ok(peer), Err(Refusal::Away(AwayReason::NotAnswered))).with_me(peer.uid)
 }
 
 #[derive(Default)]
@@ -54,13 +49,13 @@ impl Audit for Reasons {
 }
 
 fn host() -> (
-    UnixStream,
+    Link,
     Arc<Callers>,
     Arc<Reasons>,
     std::thread::JoinHandle<()>,
 ) {
-    let (mine, theirs) = UnixStream::pair().unwrap();
-    let accepted: Accepted = accept(&mine, &Same).unwrap();
+    let (mine, theirs) = link_pair().unwrap();
+    let accepted: Accepted = accept_with_node(&same(), &mine).unwrap();
     let (callers, reasons) = (Arc::new(Callers::default()), Arc::new(Reasons::default()));
     let (c, r) = (callers.clone(), reasons.clone());
     let thread = std::thread::spawn(move || {

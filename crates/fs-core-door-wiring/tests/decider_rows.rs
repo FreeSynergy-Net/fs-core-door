@@ -95,3 +95,28 @@ fn no_default_right_a_member_guard_refuses_whoever_the_source_does_not_list() {
     );
     assert_eq!(decide(&listed, &ask, Acting::Person), Ok(()));
 }
+
+#[cfg(fs_core_os_fake)]
+#[test]
+fn the_stopwatch_runs_on_the_boot_clock_and_a_node_without_a_clock_ends_the_time_at_once() {
+    use fs_core_door_wiring::BootWatch;
+    use fs_core_os::fake::FakeNode;
+    use fs_core_os::{AwayReason, Refusal};
+    use fs_core_time::{BootId, Ticks};
+    let boot = BootId::parse("0192f5a0-7b1c-7cde-8f00-123456789abd").unwrap();
+    let at = |ms: u64| Ok((boot.clone(), Ticks::since_boot(Duration::from_millis(ms))));
+    // A clock that stands still: no time has passed.
+    let still = FakeNode::new(FakeNode::peer_gone(), at(500));
+    let watch = BootWatch::start_on(&still);
+    assert_eq!(watch.elapsed_on(&still), Duration::ZERO);
+    // A clock that moved on by 70 ms: exactly that.
+    let later = FakeNode::new(FakeNode::peer_gone(), at(570));
+    assert_eq!(watch.elapsed_on(&later), Duration::from_millis(70));
+    // A node whose clock is away: the longest time, so the deadline of the chain is over and the mint declines.
+    let away = FakeNode::new(
+        FakeNode::peer_gone(),
+        Err(Refusal::Away(AwayReason::NoSuspendCount)),
+    );
+    assert_eq!(BootWatch::start_on(&away).elapsed_on(&away), Duration::MAX);
+    assert_eq!(watch.elapsed_on(&away), Duration::MAX);
+}

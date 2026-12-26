@@ -3,14 +3,12 @@
 //! Pattern: Guard (the file is opened once without following a link and every question is asked of that open handle). Layout: exactly the
 //! 32 bytes of the Ed25519 seed, mode 0600, owned by this user, in a folder that passes the private-folder check.
 
+use std::ffi::OsStr;
 use std::fmt;
-use std::fs::OpenOptions;
-use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
 use std::path::Path;
 
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use fs_core_os::check_private_dir;
+use fs_core_os::{OsNode, PrivateFolder, Refusal, RefusedReason};
 use zeroize::Zeroizing;
 
 const FILE: &str = "door.key";
@@ -23,18 +21,19 @@ pub enum KeyError {
     Folder,
     /// A key exists already (never replaced by `create`).
     Exists,
-    /// There is no key file, or it cannot be opened (a link is never followed).
+    /// There is no key file, or it cannot be opened (a link is never followed: one in its place gives this too).
     Missing,
-    /// The file is no regular file of this user with mode 0600 and exactly 32 bytes.
+    /// The file is no regular file of this user without group or other rights, or it is not exactly 32 bytes.
     Unsafe,
     /// The system gave no random bytes, or a write failed.
     Io,
 }
 
-/// The facts of an opened key file against the rule: a regular file, owned by this user, mode exactly 0600, exactly 32 bytes.
-#[must_use]
-pub const fn is_ours(regular: bool, owner: u32, me: u32, mode: u32, len: u64) -> bool {
-    regular && owner == me && mode & 0o777 == 0o600 && len == 32
+/// The private folder of the key, judged by the private-folder part of the node of this build.
+fn folder(node: &dyn OsNode, dir: &Path) -> Result<PrivateFolder, KeyError> {
+    node.private_folder()
+        .open_private(dir)
+        .map_err(|_| KeyError::Folder)
 }
 
 /// The private key of the door. It prints nothing and is zeroed when dropped.
@@ -47,57 +46,79 @@ impl fmt::Debug for DoorKey {
 }
 
 impl DoorKey {
-    /// Makes the key once. It never replaces a key that exists.
+    /// Makes the key once. It never replaces a key that exists. The seed comes from `fs_core_os::random`; the file is made by the
+    /// key-file part of the node (new, owner-only, no link followed).
     ///
     /// # Errors
     /// [`KeyError`].
     pub fn create(dir: &Path) -> Result<Self, KeyError> {
-        check_private_dir(dir).map_err(|_| KeyError::Folder)?;
+        Self::create_on(fs_core_os::this_node(), dir)
+    }
+
+    /// The same on a scripted node, for the rows of a test run with the fake cfg.
+    ///
+    /// # Errors
+    /// [`KeyError`].
+    #[cfg(fs_core_os_fake)]
+    pub fn create_with_node(node: &dyn OsNode, dir: &Path) -> Result<Self, KeyError> {
+        Self::create_on(node, dir)
+    }
+
+    fn create_on(node: &dyn OsNode, dir: &Path) -> Result<Self, KeyError> {
+        let folder = folder(node, dir)?;
         let mut seed = Zeroizing::new([0_u8; 32]);
-        rustix::rand::getrandom(&mut seed[..], rustix::rand::GetRandomFlags::empty())
-            .map_err(|_| KeyError::Io)?;
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .custom_flags(i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits()).unwrap_or(0))
-            .open(dir.join(FILE))
-            .map_err(|e| {
-                if e.kind() == std::io::ErrorKind::AlreadyExists {
-                    KeyError::Exists
-                } else {
-                    KeyError::Io
-                }
+        fs_core_os::random(&mut seed[..]).map_err(|_| KeyError::Io)?;
+        node.key_file()
+            .write_key(&folder, OsStr::new(FILE), &seed[..])
+            .map_err(|refusal| match refusal {
+                Refusal::Refused(RefusedReason::AlreadyThere) => KeyError::Exists,
+                _ => KeyError::Io,
             })?;
-        file.write_all(&seed[..])
-            .and_then(|()| file.sync_all())
-            .map_err(|_| KeyError::Io)?;
         Ok(Self(SigningKey::from_bytes(&seed)))
     }
 
-    /// Reads the key back, strictly.
+    /// Reads the key back, strictly: the key-file part refuses a file that is not a regular file of this user, has another link or
+    /// any group or other right, or is a link; and the bytes must be exactly the 32 bytes of the seed.
     ///
     /// # Errors
     /// [`KeyError`].
     pub fn load(dir: &Path) -> Result<Self, KeyError> {
-        check_private_dir(dir).map_err(|_| KeyError::Folder)?;
-        let mut file = OpenOptions::new()
-            .read(true)
-            .custom_flags(i32::try_from(rustix::fs::OFlags::NOFOLLOW.bits()).unwrap_or(0))
-            .open(dir.join(FILE))
-            .map_err(|_| KeyError::Missing)?;
-        let meta = file.metadata().map_err(|_| KeyError::Io)?;
-        if !is_ours(
-            meta.is_file(),
-            meta.uid(),
-            rustix::process::geteuid().as_raw(),
-            meta.mode(),
-            meta.len(),
-        ) {
-            return Err(KeyError::Unsafe);
-        }
-        let mut seed = Zeroizing::new([0_u8; 32]);
-        file.read_exact(&mut seed[..]).map_err(|_| KeyError::Io)?;
+        Self::load_on(fs_core_os::this_node(), dir)
+    }
+
+    /// The same on a scripted node, for the rows of a test run with the fake cfg.
+    ///
+    /// # Errors
+    /// [`KeyError`].
+    #[cfg(fs_core_os_fake)]
+    pub fn load_with_node(node: &dyn OsNode, dir: &Path) -> Result<Self, KeyError> {
+        Self::load_on(node, dir)
+    }
+
+    fn load_on(node: &dyn OsNode, dir: &Path) -> Result<Self, KeyError> {
+        let folder = folder(node, dir)?;
+        let bytes = Zeroizing::new(
+            node.key_file()
+                .read_key(&folder, OsStr::new(FILE))
+                .map_err(|refusal| match refusal {
+                    // The part opens the name without following a link: a missing file and a link in its place both end here.
+                    Refusal::Refused(RefusedReason::Gone | RefusedReason::Unlookable) => {
+                        KeyError::Missing
+                    }
+                    Refusal::Refused(
+                        RefusedReason::NotOwner
+                        | RefusedReason::NotPrivate
+                        | RefusedReason::WritableByOthers
+                        | RefusedReason::SymbolicLink
+                        | RefusedReason::WrongKind
+                        | RefusedReason::TooManyLinks
+                        | RefusedReason::TooLarge
+                        | RefusedReason::NotTrusted,
+                    ) => KeyError::Unsafe,
+                    _ => KeyError::Io,
+                })?,
+        );
+        let seed = Zeroizing::new(<[u8; 32]>::try_from(&bytes[..]).map_err(|_| KeyError::Unsafe)?);
         Ok(Self(SigningKey::from_bytes(&seed)))
     }
 

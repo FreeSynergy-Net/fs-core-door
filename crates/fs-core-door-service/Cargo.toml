@@ -28,7 +28,6 @@ fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "zeroize"] }
 # The local copies of the seed are wiped when dropped.
 zeroize = "1"
-rustix = { version = "1", default-features = false, features = ["fs", "rand", "std", "process"] }
 
 [dev-dependencies]
 tempfile = "3"

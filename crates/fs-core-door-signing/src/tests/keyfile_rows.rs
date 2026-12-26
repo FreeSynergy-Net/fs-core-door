@@ -3,7 +3,9 @@
 //! Pattern: Test rows (the key file and its trust).
 
 use std::fs;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::PermissionsExt;
+
+use fs_core_os::PathFloor;
 
 use super::support::{key_line, print};
 use crate::{Reason, TrustedKeys};
@@ -69,8 +71,7 @@ fn a_file_of_the_expected_owner_and_mode_loads() {
     let path = dir.path().join("signing-keys");
     fs::write(&path, good_text()).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    let uid = fs::metadata(&path).unwrap().uid();
-    assert!(TrustedKeys::load(&path, uid).is_ok());
+    assert!(TrustedKeys::load(&path, &PathFloor::Person).is_ok());
 }
 
 #[test]
@@ -79,20 +80,27 @@ fn another_owner_a_writable_file_a_missing_file_and_a_link_give_no_keys() {
     let path = dir.path().join("signing-keys");
     fs::write(&path, good_text()).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    let uid = fs::metadata(&path).unwrap().uid();
-    assert_eq!(reason(TrustedKeys::load(&path, uid + 1)), Reason::NoKeys);
-    // the production owner is root: a file of this user is not root-owned
+    // the production owner is root: a file of this user is not root-owned (and its folder is no system anchor)
     assert_eq!(reason(TrustedKeys::load_system(&path)), Reason::NoKeys);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o664)).unwrap();
-    assert_eq!(reason(TrustedKeys::load(&path, uid)), Reason::NoKeys);
     assert_eq!(
-        reason(TrustedKeys::load(&dir.path().join("none"), uid)),
+        reason(TrustedKeys::load(&path, &PathFloor::Person)),
+        Reason::NoKeys
+    );
+    assert_eq!(
+        reason(TrustedKeys::load(
+            &dir.path().join("none"),
+            &PathFloor::Person
+        )),
         Reason::NoKeys
     );
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     let link = dir.path().join("link");
     std::os::unix::fs::symlink(&path, &link).unwrap();
-    assert_eq!(reason(TrustedKeys::load(&link, uid)), Reason::NoKeys);
+    assert_eq!(
+        reason(TrustedKeys::load(&link, &PathFloor::Person)),
+        Reason::NoKeys
+    );
 }
 
 #[test]
@@ -101,6 +109,8 @@ fn a_file_over_the_bound_is_refused() {
     let path = dir.path().join("signing-keys");
     fs::write(&path, "x".repeat(300 * 1024)).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    let uid = fs::metadata(&path).unwrap().uid();
-    assert_eq!(reason(TrustedKeys::load(&path, uid)), Reason::KeyFile);
+    assert_eq!(
+        reason(TrustedKeys::load(&path, &PathFloor::Person)),
+        Reason::KeyFile
+    );
 }

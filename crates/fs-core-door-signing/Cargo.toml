@@ -23,7 +23,6 @@ fs-core-time = { version = "0.1.0", registry = "freesynergy" }
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 
 # `open` with the link not followed.
-rustix = { version = "1", default-features = false, features = ["fs", "std"] }
 
 [dev-dependencies]
 tempfile = "3"

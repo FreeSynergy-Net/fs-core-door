@@ -12,3 +12,5 @@ repository = "https://github.com/FreeSynergy-Net/fs-core-door"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+# The fakes of fs-core-os are the rustc cfg `fs_core_os_fake`, set only by a test run (RUSTFLAGS).
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fs_core_os_fake)'] }

@@ -1,15 +1,14 @@
 //! Rows of the door socket: what the door signs comes from ITS measurement of the asking process, never from the ask; and a stamp
 //! made there is the stamp a host accepts, on the connection and for the peer it was made for.
 
-#![cfg(unix)]
+#![cfg(all(unix, fs_core_os_fake))]
 
 mod support;
 
-use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
 use fs_core_connector::{
-    Answer, Audit, CallError, Client, ConnectionFacts, Handler, Message, PeerLookup, accept,
+    Answer, Audit, CallError, Client, ConnectionFacts, Handler, Message, accept_with_node,
 };
 use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
@@ -17,20 +16,15 @@ use fs_core_contract::PeerFacts;
 use fs_core_contract::names::HostName;
 use fs_core_door_client::{Ask, DoorClient, Reason, Verified, request_stamp, serve_host};
 use fs_core_door_service::{DoorKey, Minter, Seated, Seats, serve_door};
-use fs_core_os::PeerError;
+use fs_core_os::fake::{FakeNode, link_pair};
+use fs_core_os::{AwayReason, Link, Refusal};
 use fs_core_value::CheckedName;
 use fs_core_value::Reference;
 use support::{Counter, No, Yes, peer, private_dir};
 
-struct Fixed(PeerFacts);
-
-impl PeerLookup for Fixed {
-    fn facts(&self, _socket: &UnixStream) -> Result<PeerFacts, PeerError> {
-        Ok(self.0)
-    }
-    fn same_user(&self, _peer: &PeerFacts) -> bool {
-        true
-    }
+/// A scripted node whose peer is `peer` and runs as the same user as this process.
+fn fixed(peer: PeerFacts) -> FakeNode {
+    FakeNode::new(Ok(peer), Err(Refusal::Away(AwayReason::NotAnswered))).with_me(peer.uid)
 }
 
 /// The door knows ONE process: the one with these peer facts is `person:a` acting as a person.
@@ -71,8 +65,8 @@ impl Handler<Verified> for Echo {
 }
 
 struct Fixture {
-    asker: Client<UnixStream>,
-    host: Client<UnixStream>,
+    asker: Client<Link>,
+    host: Client<Link>,
     log: Arc<Log>,
     _dir: tempfile::TempDir,
 }
@@ -83,8 +77,8 @@ fn fixture(allow: bool, known: PeerFacts, asking: PeerFacts, host_sees: PeerFact
     let key = DoorKey::create(dir.path()).unwrap();
     let public = key.public();
     let minter = Minter::new(key, counter.clone(), std::time::Duration::from_secs(300), 3).unwrap();
-    let (door_end, asker_end) = UnixStream::pair().unwrap();
-    let accepted = accept(&door_end, &Fixed(asking)).unwrap();
+    let (door_end, asker_end) = link_pair().unwrap();
+    let accepted = accept_with_node(&fixed(asking), &door_end).unwrap();
     let log = Arc::new(Log::default());
     let door_log = log.clone();
     std::thread::spawn(move || {
@@ -103,8 +97,8 @@ fn fixture(allow: bool, known: PeerFacts, asking: PeerFacts, host_sees: PeerFact
             )
         };
     });
-    let (host_end, caller_end) = UnixStream::pair().unwrap();
-    let host_accepted = accept(&host_end, &Fixed(host_sees)).unwrap();
+    let (host_end, caller_end) = link_pair().unwrap();
+    let host_accepted = accept_with_node(&fixed(host_sees), &host_end).unwrap();
     std::thread::spawn(move || {
         let mut stream = host_end;
         let door = DoorClient::new(public, "host-x", counter);

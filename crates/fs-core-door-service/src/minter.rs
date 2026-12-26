@@ -197,8 +197,7 @@ impl Minter {
         let principal = principal_of(ask).map_err(MintError::Declined)?;
         let (boot, now) = self.counter()?;
         let mut nonce = vec![0_u8; 16];
-        rustix::rand::getrandom(&mut nonce, rustix::rand::GetRandomFlags::empty())
-            .map_err(|_| MintError::Unsignable)?;
+        fs_core_os::random(&mut nonce).map_err(|_| MintError::Unsignable)?;
         let parts = StampParts {
             caller: ask.caller.clone(),
             acting: ask.acting,

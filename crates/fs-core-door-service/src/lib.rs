@@ -20,7 +20,7 @@ mod minter;
 mod server;
 
 #[cfg(unix)]
-pub use key::{DoorKey, KeyError, is_ours};
+pub use key::{DoorKey, KeyError};
 #[cfg(unix)]
 pub use minter::{DEFAULT_RUN_LIMIT, Decider, Declined, MintError, MintRequest, Minter};
 #[cfg(unix)]

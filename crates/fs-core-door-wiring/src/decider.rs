@@ -6,7 +6,6 @@
 //! one equal refusal and the reason is only in the audit.
 
 use std::sync::Arc;
-use std::time::Instant;
 
 use fs_core_contract::names::SeatKind;
 use fs_core_contract::{Acting, ActorId};
@@ -14,24 +13,59 @@ use fs_core_door_guard::{
     Capability, Deadline, GuardRegistry, HighWaterMark, RefusalCode, Stopwatch, Target,
 };
 use fs_core_door_service::{Decider, Declined, MintRequest};
+use fs_core_os::OsNode;
+use fs_core_time::Ticks;
 use fs_core_value::{CheckedName as _, CommandWord, KindName, ModuleName, PartyKind, PersonRef};
 
 use crate::{MintFacts, RightsSource};
 
-/// The monotonic stopwatch of the chain: time since it was made, never going back.
-pub struct InstantWatch(Instant);
+/// The stopwatch of the chain: the ticks since boot of the clock part of this build's node (counting suspend), so it never goes back and
+/// it never reads the wall clock or `Instant`. A family without such a clock (or a look that fails) gives the longest time at once: the
+/// deadline of the chain is over and the mint declines (fail closed).
+pub struct BootWatch {
+    start: Option<Ticks>,
+}
 
-impl InstantWatch {
+fn ticks_now(node: &dyn OsNode) -> Option<Ticks> {
+    node.boot_clock().boot_ticks().ok().map(|(_, ticks)| ticks)
+}
+
+impl BootWatch {
     /// A stopwatch that starts now.
     #[must_use]
     pub fn start() -> Self {
-        Self(Instant::now())
+        Self {
+            start: ticks_now(fs_core_os::this_node()),
+        }
+    }
+
+    /// The same on a scripted node, for the rows of a test run with the fake cfg.
+    #[cfg(fs_core_os_fake)]
+    #[must_use]
+    pub fn start_on(node: &dyn OsNode) -> Self {
+        Self {
+            start: ticks_now(node),
+        }
+    }
+
+    /// The time since the start as the scripted node tells it now.
+    #[cfg(fs_core_os_fake)]
+    #[must_use]
+    pub fn elapsed_on(&self, node: &dyn OsNode) -> std::time::Duration {
+        self.since(ticks_now(node))
+    }
+
+    fn since(&self, now: Option<Ticks>) -> std::time::Duration {
+        match (self.start, now) {
+            (Some(start), Some(now)) => now.elapsed().saturating_sub(start.elapsed()),
+            _ => std::time::Duration::MAX,
+        }
     }
 }
 
-impl Stopwatch for InstantWatch {
+impl Stopwatch for BootWatch {
     fn elapsed(&self) -> std::time::Duration {
-        self.0.elapsed()
+        self.since(ticks_now(fs_core_os::this_node()))
     }
 }
 
@@ -81,7 +115,7 @@ impl ChainDecider {
                 Arc::new(facts),
                 self.mark.clone(),
                 self.target.clone(),
-                Arc::new(InstantWatch::start()),
+                Arc::new(BootWatch::start()),
             )
             .map(|_| ())
             .map_err(|refused| {

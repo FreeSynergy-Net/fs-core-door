@@ -28,7 +28,7 @@ mod rights;
 #[cfg(unix)]
 pub use book::SeatBook;
 #[cfg(unix)]
-pub use decider::{ChainDecider, InstantWatch};
+pub use decider::{BootWatch, ChainDecider};
 pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 pub use record::{RecordsError, SeatRecord, SeatRecords};

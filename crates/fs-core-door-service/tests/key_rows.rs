@@ -72,18 +72,34 @@ fn the_key_prints_nothing() {
 }
 
 #[test]
-fn the_rule_of_an_opened_key_file_names_every_condition() {
-    use fs_core_door_service::is_ours;
-    assert!(is_ours(true, 1000, 1000, 0o100_600, 32));
-    assert!(
-        !is_ours(false, 1000, 1000, 0o100_600, 32),
-        "no regular file"
-    );
-    assert!(!is_ours(true, 0, 1000, 0o100_600, 32), "another owner");
-    assert!(!is_ours(true, 1000, 1000, 0o100_640, 32), "group readable");
-    assert!(
-        !is_ours(true, 1000, 1000, 0o100_400, 32),
-        "not exactly 0600"
-    );
-    assert!(!is_ours(true, 1000, 1000, 0o100_600, 33), "wrong size");
+fn every_condition_of_the_key_file_is_refused_by_the_key_file_part_and_a_size_other_than_32_too() {
+    let dir = private_dir();
+    let file = dir.path().join("door.key");
+    DoorKey::create(dir.path()).unwrap();
+    // Any right for the group or for others: refused (the part names the rule: a private file of this user).
+    for mode in [0o660, 0o606, 0o644, 0o666] {
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+        assert_eq!(
+            DoorKey::load(dir.path()).unwrap_err(),
+            KeyError::Unsafe,
+            "mode {mode:o}"
+        );
+    }
+    // Owner-only: accepted whatever the owner bits are (read-only is private too).
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+    assert!(DoorKey::load(dir.path()).is_ok());
+    // A second link to the file: refused.
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    std::fs::hard_link(&file, dir.path().join("second")).unwrap();
+    assert_eq!(DoorKey::load(dir.path()).unwrap_err(), KeyError::Unsafe);
+    std::fs::remove_file(dir.path().join("second")).unwrap();
+    // Not exactly 32 bytes: refused (31 and 33).
+    for len in [31_usize, 33] {
+        std::fs::write(&file, vec![0_u8; len]).unwrap();
+        assert_eq!(DoorKey::load(dir.path()).unwrap_err(), KeyError::Unsafe);
+    }
+    // A directory in place of the file: refused.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    assert_eq!(DoorKey::load(dir.path()).unwrap_err(), KeyError::Unsafe);
 }
