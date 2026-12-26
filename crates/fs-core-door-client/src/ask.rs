@@ -48,32 +48,29 @@ impl PartialEq for RunOf {
 impl Eq for RunOf {}
 
 impl Ask {
-    /// The bytes of the ask.
+    /// The bytes of the ask; `None` when a text or the parent stamp is longer than the two-byte length of the wire can say (such an ask
+    /// is never written cut).
     #[must_use]
-    pub fn to_bytes(&self) -> Vec<u8> {
+    pub fn to_bytes(&self) -> Option<Vec<u8>> {
         let mut out = vec![1];
-        text(&mut out, self.audience.as_str());
+        text(&mut out, self.audience.as_str())?;
         out.extend_from_slice(self.connection.as_bytes());
         match (&self.delegated, &self.run) {
             (None, None) => out.push(0),
             (Some(person), None) => {
                 out.push(1);
-                text(&mut out, &person.canonical());
+                text(&mut out, &person.canonical())?;
             }
             // A run ask never names a person: the door takes the principal from the parent stamp.
             (_, Some(run)) => {
                 out.push(2);
-                text(&mut out, &run.run.canonical());
+                text(&mut out, &run.run.canonical())?;
                 out.extend_from_slice(&run.parent.signature);
-                out.extend_from_slice(
-                    &u16::try_from(run.parent.bytes.len())
-                        .unwrap_or(u16::MAX)
-                        .to_be_bytes(),
-                );
+                out.extend_from_slice(&u16::try_from(run.parent.bytes.len()).ok()?.to_be_bytes());
                 out.extend_from_slice(&run.parent.bytes);
             }
         }
-        out
+        Some(out)
     }
 
     /// Reads the ask strictly; `None` for anything else.
@@ -118,9 +115,10 @@ impl Ask {
     }
 }
 
-fn text(out: &mut Vec<u8>, value: &str) {
-    out.extend_from_slice(&u16::try_from(value.len()).unwrap_or(u16::MAX).to_be_bytes());
+fn text(out: &mut Vec<u8>, value: &str) -> Option<()> {
+    out.extend_from_slice(&u16::try_from(value.len()).ok()?.to_be_bytes());
     out.extend_from_slice(value.as_bytes());
+    Some(())
 }
 
 fn read_bytes(bytes: &[u8]) -> Option<(Vec<u8>, &[u8])> {
@@ -142,12 +140,19 @@ fn read_text(bytes: &[u8]) -> Option<(String, &[u8])> {
 /// Asks the door socket for a stamp: sends the [`Ask`] over a connection to the door and reads the stamp back. The caller of the
 /// door is whoever holds the other end of `door`; what the stamp says about the caller comes from the door's own measurement.
 ///
+/// The returned [`Signed`] is NOT checked by this call: it is the door's answer as it came. The host that later receives a call with
+/// this stamp checks it with its own `DoorClient`; nothing here is a proof.
+///
+/// There is no time bound inside this call: it waits for the door as long as the stream waits. The caller sets the read and write
+/// timeout on the stream of `door` (the connector's stream is a plain `Read + Write`); a stream without one can wait forever.
+///
 /// # Errors
 /// [`Refused`] (always the same text): the door declined, the connection broke, or the answer carries no readable stamp; the cause is
 /// [`Reason::Asked`] in the audit.
 pub fn request_stamp<S: Read + Write>(door: &mut Client<S>, ask: &Ask) -> Result<Signed, Refused> {
     let no = || Refused::because(Reason::Asked);
-    let answer = door.call(None, ask.to_bytes()).map_err(|error| {
+    let body = ask.to_bytes().ok_or_else(no)?;
+    let answer = door.call(None, body).map_err(|error| {
         let _: CallError = error;
         no()
     })?;

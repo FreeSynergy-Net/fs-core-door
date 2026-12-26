@@ -125,6 +125,7 @@ fn ask_for(connection: ConnectionId) -> Vec<u8> {
         run: None,
     }
     .to_bytes()
+    .unwrap()
 }
 
 fn stamp_of(answer: &[u8]) -> fs_core_connector::Signed {
@@ -213,11 +214,11 @@ fn an_ask_reads_back_as_written_and_nothing_else() {
         delegated: Some(Reference::parse("person:b").unwrap()),
         run: None,
     };
-    assert_eq!(Ask::from_bytes(&ask.to_bytes()), Some(ask.clone()));
-    let mut with_tail = ask.to_bytes();
+    assert_eq!(Ask::from_bytes(&ask.to_bytes().unwrap()), Some(ask.clone()));
+    let mut with_tail = ask.to_bytes().unwrap();
     with_tail.push(1);
     assert!(Ask::from_bytes(&with_tail).is_none());
-    let mut other_version = ask.to_bytes();
+    let mut other_version = ask.to_bytes().unwrap();
     other_version[0] = 2;
     assert!(Ask::from_bytes(&other_version).is_none());
     assert!(Ask::from_bytes(&[]).is_none());
@@ -259,10 +260,30 @@ fn a_run_ask_reads_back_as_written_and_a_cut_one_is_refused() {
             },
         }),
     };
-    let bytes = ask.to_bytes();
+    let bytes = ask.to_bytes().unwrap();
     assert_eq!(Ask::from_bytes(&bytes), Some(ask));
     assert!(Ask::from_bytes(&bytes[..bytes.len() - 1]).is_none());
     let mut long = bytes;
     long.push(0);
     assert!(Ask::from_bytes(&long).is_none());
+}
+
+#[test]
+fn an_ask_with_a_value_over_the_two_byte_length_is_not_written_and_request_stamp_refuses_it() {
+    let ask = Ask {
+        audience: HostName::parse("host-x").unwrap(),
+        connection: ConnectionId::from_bytes([5; 16]),
+        delegated: None,
+        run: Some(RunOf {
+            run: Reference::parse("urn:uuid:0192f5a0-7b1c-7cde-8f00-0000000000a1").unwrap(),
+            parent: fs_core_connector::Signed {
+                bytes: vec![0; usize::from(u16::MAX) + 1],
+                signature: [7; 64],
+            },
+        }),
+    };
+    assert!(ask.to_bytes().is_none());
+    let mut f = fixture(true, peer(), peer(), peer());
+    let refused = request_stamp(&mut f.asker, &ask).unwrap_err();
+    assert_eq!(refused.audit_reason(), Reason::Asked);
 }
