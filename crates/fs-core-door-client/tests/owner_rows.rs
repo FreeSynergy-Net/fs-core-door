@@ -42,6 +42,11 @@ fn the_owner_as_an_ai_a_machine_or_a_run_is_refused() {
     for acting in [Acting::Ai, Acting::Machine, Acting::Run] {
         let call = verified(|p| {
             p.acting = acting;
+            p.origin_acting = if acting == Acting::Run {
+                Acting::Machine
+            } else {
+                acting
+            };
             p.principal = Reference::parse("person:z").unwrap();
         });
         assert_eq!(
@@ -56,6 +61,7 @@ fn the_owner_as_an_ai_a_machine_or_a_run_is_refused() {
 fn a_stamp_that_acts_for_someone_else_is_refused_even_for_the_owner() {
     let call = verified(|p| {
         p.acting = Acting::Ai;
+        p.origin_acting = Acting::Ai;
         p.delegated = Some(Reference::parse("person:b").unwrap());
         p.principal = Reference::parse("person:b").unwrap();
     });
@@ -66,6 +72,7 @@ fn a_stamp_that_acts_for_someone_else_is_refused_even_for_the_owner() {
     // And the other way round: a stamp of someone else that names the owner as the subject is not the owner either.
     let call = verified(|p| {
         p.acting = Acting::Ai;
+        p.origin_acting = Acting::Ai;
         p.caller = Reference::parse("person:b").unwrap();
         p.delegated = Some(owner());
         p.principal = owner();

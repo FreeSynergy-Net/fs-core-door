@@ -8,7 +8,7 @@ use fs_core_contract::canonical::{DOMAIN_TAG, decode};
 use fs_core_door_client::Signed;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef};
 
-use super::{Decider, Declined, MintError, MintRequest, Minter};
+use super::{Decider, Declined, MintError, MintRequest, Minter, RunRecord};
 use std::sync::PoisonError;
 
 impl Minter {
@@ -61,10 +61,6 @@ impl Minter {
         if ask.acting != Acting::Machine {
             return Err(no("asker-not-host"));
         }
-        // An AI or machine parent would lose its mark in a stamp that says only "run": refused, never laundered into a person's run.
-        if !matches!(parent_stamp.acting(), Acting::Person | Acting::Run) {
-            return Err(no("parent-acting"));
-        }
         // The principal of a stamp is always a person (the client refuses any other shape), so the kind is `Person` by the rule of
         // the stamp itself, not by a choice here.
         let principal = parent_stamp.principal().clone();
@@ -76,16 +72,31 @@ impl Minter {
             kind: PartyKind::Person,
             frozen_copy: None,
         });
-        let signed = self.mint(&run_ask, decider)?;
+        // The origin is copied from the VERIFIED parent (never from the ask): a parent that is not a run is its own origin, a parent
+        // that is a run already carries the origin of its first actor.
+        let origin = (
+            parent_stamp.origin_acting(),
+            parent_stamp.origin_seat().cloned(),
+        );
+        let signed = self.mint_with_origin(&run_ask, origin.clone(), decider)?;
         // Check and insert in ONE hold of the lock, after minting: two asks for the same run cannot both pass.
         let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
-        runs.retain(|_, (_, ends)| *ends > now);
+        runs.retain(|_, record| record.ends > now);
         match runs.get(&run_ask.caller) {
-            Some((known, _)) if *known != principal => return Err(no("principal-conflict")),
+            Some(known) if known.principal != principal => return Err(no("principal-conflict")),
+            Some(known) if known.origin != origin => return Err(no("origin-conflict")),
             None if runs.len() >= self.run_limit => return Err(no("runs-full")),
             _ => {}
         }
-        runs.insert(run_ask.caller, (principal, parent_stamp.expiry()));
+        // The end moves only to the end of a parent that has the same principal AND the same origin (the two checks above).
+        runs.insert(
+            run_ask.caller,
+            RunRecord {
+                principal,
+                origin,
+                ends: parent_stamp.expiry(),
+            },
+        );
         Ok(signed)
     }
 }

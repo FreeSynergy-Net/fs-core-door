@@ -31,6 +31,7 @@ pub const LIFE_CEILING: Duration = Duration::from_mins(15);
 pub struct Verified {
     stamp: Stamp,
     writes: bool,
+    signed: Signed,
 }
 
 impl Verified {
@@ -45,6 +46,26 @@ impl Verified {
     #[must_use]
     pub const fn principal(&self) -> &Reference {
         self.stamp.principal()
+    }
+
+    /// The kind of the actor that started the chain this call belongs to: the own `acting` of a call that is not a run, the kind
+    /// of the first actor for a run. The AI mark and the AI ceiling read THIS, never `stamp().acting()` (a run says only `Run`).
+    #[must_use]
+    pub const fn origin_acting(&self) -> Acting {
+        self.stamp.origin_acting()
+    }
+
+    /// The seat of the actor that started the chain, when it held one: the actor to store with a change.
+    #[must_use]
+    pub const fn origin_seat(&self) -> Option<&fs_core_contract::names::ParticipantName> {
+        self.stamp.origin_seat()
+    }
+
+    /// The stamp of THIS call as the parent of a run. A host asks the door for a run stamp with this and nothing else: the signed
+    /// bytes of a parent are never made by the host, so it cannot present a stamp it did not receive for the call it serves.
+    #[must_use]
+    pub const fn parent(&self) -> Parent<'_> {
+        Parent(&self.signed)
     }
 
     /// The one way to a write: a [`WriteGrant`] while this client may write, otherwise the one refusal. A write word asks for the grant,
@@ -195,6 +216,9 @@ impl DoorClient {
         if !principal_fits(&decoded) {
             return Err(no(Reason::Principal));
         }
+        if !origin_fits(&decoded) {
+            return Err(no(Reason::Origin));
+        }
         let view = *self.epoch.lock().unwrap_or_else(PoisonError::into_inner);
         if view.is_some_and(|v| decoded.rights_epoch() < v.epoch) {
             return Err(no(Reason::Epoch));
@@ -206,8 +230,28 @@ impl DoorClient {
         Ok(Verified {
             stamp: Stamp::from_parts(parts),
             writes: fresh,
+            signed: signed.clone(),
         })
     }
+}
+
+/// The parent of a run: the signed stamp of ONE verified call. Only [`Verified::parent`] makes one, so a host cannot build it from
+/// raw bytes or from a stamp it did not receive for the call it serves.
+#[derive(Clone, Copy, Debug)]
+pub struct Parent<'a>(&'a Signed);
+
+impl Parent<'_> {
+    pub(crate) fn signed(self) -> Signed {
+        self.0.clone()
+    }
+}
+
+/// The rules of the origin, fail closed. The client sees ONE stamp, so it checks only what that stamp can show: the origin is never
+/// a run, and a stamp that is not a run is its own origin (kind and seat). That a run copied the origin of ITS parent is the door's row.
+fn origin_fits(stamp: &Stamp) -> bool {
+    stamp.origin_acting() != Acting::Run
+        && (stamp.acting() == Acting::Run
+            || (stamp.origin_acting() == stamp.acting() && stamp.origin_seat() == stamp.seat()))
 }
 
 /// The rules of the principal, fail closed: a person acting alone is its own principal, any other actor is never its own, and a

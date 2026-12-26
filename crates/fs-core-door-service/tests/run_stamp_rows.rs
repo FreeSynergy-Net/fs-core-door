@@ -4,43 +4,12 @@
 mod support;
 
 use fs_core_contract::Acting;
-use fs_core_contract::names::ParticipantName;
-use fs_core_door_client::{ConnectionFacts, DoorClient, Signed};
-use fs_core_door_service::{Declined, DoorKey, MintError, MintRequest, Minter};
-use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
-use support::{Counter, Yes, ask, minter, peer, private_dir};
-
-fn reference(text: &str) -> Reference {
-    Reference::parse(text).unwrap()
-}
-
-fn parent_of(minter: &Minter, person: &str) -> Signed {
-    let request = MintRequest {
-        caller: reference(person),
-        ..ask()
-    };
-    minter.mint(&request, &Yes).unwrap()
-}
-
-const RUN: &str = "urn:uuid:0192f5a0-7b1c-7cde-8f00-0000000000a1";
-
-fn run_ask(run: &str) -> MintRequest {
-    MintRequest {
-        caller: reference(run),
-        acting: Acting::Machine,
-        seat: Some(seat("host-x")),
-        principal: None,
-        ..ask()
-    }
-}
-
-fn seat(name: &str) -> ParticipantName {
-    ParticipantName::parse(name).unwrap()
-}
-
-fn declined(code: &'static str) -> MintError {
-    MintError::Declined(Declined(code))
-}
+use fs_core_door_client::{ConnectionFacts, DoorClient};
+use fs_core_door_service::{DoorKey, Minter};
+use fs_core_value::{PartyKind, PersonRef};
+use support::{
+    Counter, RUN, Yes, declined, minter, parent_of, peer, private_dir, reference, run_ask, seat,
+};
 
 #[test]
 fn a_run_stamp_has_the_principal_of_its_parent_and_acts_as_a_run() {
@@ -223,27 +192,6 @@ fn a_seated_peer_that_is_not_the_host_of_the_parent_gets_no_run_stamp() {
     assert_eq!(
         minter.mint_run(&unseated, &parent, &Yes).unwrap_err(),
         declined("parent-not-asker")
-    );
-}
-
-#[test]
-fn a_parent_that_is_an_ai_gives_no_run_stamp() {
-    let (counter, dir) = (Counter::at(200), private_dir());
-    let minter = minter(&counter, &dir);
-    let ai = MintRequest {
-        caller: reference("urn:uuid:0192f5a0-7b1c-7cde-8f00-123456789abd"),
-        acting: Acting::Ai,
-        principal: Some(PersonRef {
-            id: reference("person:a"),
-            kind: PartyKind::Person,
-            frozen_copy: None,
-        }),
-        ..ask()
-    };
-    let parent = minter.mint(&ai, &Yes).unwrap();
-    assert_eq!(
-        minter.mint_run(&run_ask(RUN), &parent, &Yes).unwrap_err(),
-        declined("parent-acting")
     );
 }
 

@@ -10,7 +10,7 @@ use fs_core_contract::names::HostName;
 use fs_core_value::CheckedName as _;
 use fs_core_value::Reference;
 
-use crate::{Reason, Refused};
+use crate::{Parent, Reason, Refused};
 
 /// The ask on the wire: version byte 1, the audience (two-byte length and text), the 16 bytes of the connection id, a flag byte and,
 /// when it is 1, the person to act for (two-byte length and text).
@@ -33,8 +33,25 @@ pub struct Ask {
 pub struct RunOf {
     /// The reference of the run.
     pub run: Reference,
-    /// The stamp of the call the run starts from.
-    pub parent: Signed,
+    /// The stamp of the call the run starts from. Private: a host makes it only from the [`Parent`] of a verified call.
+    parent: Signed,
+}
+
+impl RunOf {
+    /// A run asked for by the host that serves the call whose `Verified::parent` is `parent`: nothing else can give it a parent.
+    #[must_use]
+    pub fn new(run: Reference, parent: Parent<'_>) -> Self {
+        Self {
+            run,
+            parent: parent.signed(),
+        }
+    }
+
+    /// The stamp of the parent, as the door reads it.
+    #[must_use]
+    pub const fn parent(&self) -> &Signed {
+        &self.parent
+    }
 }
 
 impl PartialEq for RunOf {
@@ -159,4 +176,26 @@ pub fn request_stamp<S: Read + Write>(door: &mut Client<S>, ask: &Ask) -> Result
     Message::from_bytes(&answer)
         .and_then(|message| message.stamp)
         .ok_or_else(no)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ask_with_a_value_over_the_two_byte_length_is_not_written() {
+        let ask = Ask {
+            audience: HostName::parse("host-x").unwrap(),
+            connection: ConnectionId::from_bytes([5; 16]),
+            delegated: None,
+            run: Some(RunOf {
+                run: Reference::parse("urn:uuid:0192f5a0-7b1c-7cde-8f00-0000000000a1").unwrap(),
+                parent: Signed {
+                    bytes: vec![0; usize::from(u16::MAX) + 1],
+                    signature: [7; 64],
+                },
+            }),
+        };
+        assert!(ask.to_bytes().is_none());
+    }
 }

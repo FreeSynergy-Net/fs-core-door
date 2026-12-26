@@ -9,8 +9,9 @@ use std::time::Duration;
 use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
-use fs_core_contract::names::HostName;
-use fs_core_door_service::{Decider, Declined, DoorKey, MintRequest, Minter};
+use fs_core_contract::names::{HostName, ParticipantName};
+use fs_core_door_client::Signed;
+use fs_core_door_service::{Decider, Declined, DoorKey, MintError, MintRequest, Minter};
 use fs_core_time::{BootId, Ticks, TicksSource};
 use fs_core_value::CheckedName;
 use fs_core_value::Reference;
@@ -88,4 +89,37 @@ pub fn minter(counter: &Arc<Counter>, dir: &tempfile::TempDir) -> Minter {
         3,
     )
     .unwrap()
+}
+
+// The helpers of the rows of the stamp of a run.
+pub fn reference(text: &str) -> Reference {
+    Reference::parse(text).unwrap()
+}
+
+pub fn parent_of(minter: &Minter, person: &str) -> Signed {
+    let request = MintRequest {
+        caller: reference(person),
+        ..ask()
+    };
+    minter.mint(&request, &Yes).unwrap()
+}
+
+pub const RUN: &str = "urn:uuid:0192f5a0-7b1c-7cde-8f00-0000000000a1";
+
+pub fn run_ask(run: &str) -> MintRequest {
+    MintRequest {
+        caller: reference(run),
+        acting: Acting::Machine,
+        seat: Some(seat("host-x")),
+        principal: None,
+        ..ask()
+    }
+}
+
+pub fn seat(name: &str) -> ParticipantName {
+    ParticipantName::parse(name).unwrap()
+}
+
+pub fn declined(code: &'static str) -> MintError {
+    MintError::Declined(Declined(code))
 }

@@ -102,6 +102,14 @@ pub enum MintError {
 /// (`runs-full`) until a parent ends; the bound is data, never a reason to forget a record early.
 pub const DEFAULT_RUN_LIMIT: usize = 4096;
 
+/// What the door keeps of a run it stamped: its principal and its origin (kind and seat of the first actor), bound for the life of the
+/// parent stamp. A later ask for the same run with another principal or another origin is a conflict.
+pub(crate) struct RunRecord {
+    pub(crate) principal: Reference,
+    pub(crate) origin: (Acting, Option<ParticipantName>),
+    pub(crate) ends: Ticks,
+}
+
 /// The signing side of the door.
 pub struct Minter {
     key: DoorKey,
@@ -109,7 +117,7 @@ pub struct Minter {
     life: Duration,
     epoch: AtomicU64,
     /// The door's own record of the runs it stamped: the run, its principal and when the record ends (the end of the parent stamp).
-    runs: Mutex<HashMap<Reference, (Reference, Ticks)>>,
+    runs: Mutex<HashMap<Reference, RunRecord>>,
     /// How many runs the record holds at most (data; the default is [`DEFAULT_RUN_LIMIT`]).
     run_limit: usize,
 }
@@ -160,6 +168,18 @@ impl Minter {
     /// # Errors
     /// [`MintError`]; nothing is signed on an error.
     pub fn mint(&self, ask: &MintRequest, decider: &dyn Decider) -> Result<Signed, MintError> {
+        // A stamp that is not a run is its OWN origin (kind and seat); a request of acting `Run` has no origin of its own and
+        // is refused (the origin is never a run): runs are made only by `mint_run`, which copies the origin of the verified parent.
+        self.mint_with_origin(ask, (ask.acting, ask.seat.clone()), decider)
+    }
+
+    /// Mints with the given origin (kind and seat of the actor that started the chain).
+    fn mint_with_origin(
+        &self,
+        ask: &MintRequest,
+        origin: (Acting, Option<ParticipantName>),
+        decider: &dyn Decider,
+    ) -> Result<Signed, MintError> {
         // The epoch is read ONCE, before the decision, and the stamp carries that very value: a right that changes while the
         // decider runs raises the epoch, so a stamp made on the old decision is already older than the epoch clients hear.
         let epoch = self.epoch();
@@ -175,6 +195,8 @@ impl Minter {
             seat: ask.seat.clone(),
             delegated: ask.delegated.clone(),
             principal,
+            origin_acting: origin.0,
+            origin_seat: origin.1,
             audience: ask.audience.clone(),
             home: ask.home.clone(),
             peer: ask.peer,

@@ -32,6 +32,8 @@ pub enum Reason {
     Principal,
     /// The stamp was made under an older rights epoch than the one this client knows.
     Epoch,
+    /// The origin of the stamp does not fit: it is `Run`, or a stamp that is not a run is not its own origin (kind and seat).
+    Origin,
     /// A write was asked while this client may not write (no fresh signed epoch event).
     WritesStopped,
     /// The caller is not the owner of this installation, or does not act as a person for themselves.

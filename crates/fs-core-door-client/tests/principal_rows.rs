@@ -37,6 +37,11 @@ fn an_ai_machine_or_run_carries_the_principal_it_was_given() {
     for acting in [Acting::Ai, Acting::Machine, Acting::Run] {
         let verified = verify(|p| {
             p.acting = acting;
+            p.origin_acting = if acting == Acting::Run {
+                Acting::Machine
+            } else {
+                acting
+            };
             p.caller = reference("urn:uuid:0192f5a0-7b1c-7cde-8f00-123456789abd");
             p.principal = reference("person:b");
         })
@@ -50,12 +55,14 @@ fn an_ai_machine_or_run_carries_the_principal_it_was_given() {
 fn a_delegated_stamp_must_name_the_person_acted_for_as_principal() {
     let ok = verify(|p| {
         p.acting = Acting::Ai;
+        p.origin_acting = Acting::Ai;
         p.delegated = Some(reference("person:b"));
         p.principal = reference("person:b");
     });
     assert!(ok.is_ok());
     let other = verify(|p| {
         p.acting = Acting::Ai;
+        p.origin_acting = Acting::Ai;
         p.delegated = Some(reference("person:b"));
         p.principal = reference("person:c");
     });
@@ -73,6 +80,11 @@ fn an_ai_machine_or_run_that_is_its_own_principal_is_refused() {
     for acting in [Acting::Ai, Acting::Machine, Acting::Run] {
         let refused = verify(|p| {
             p.acting = acting;
+            p.origin_acting = if acting == Acting::Run {
+                Acting::Machine
+            } else {
+                acting
+            };
             p.principal = p.caller.clone();
         });
         assert_eq!(reason(refused), Reason::Principal, "{acting:?}");

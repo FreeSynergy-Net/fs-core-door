@@ -15,7 +15,7 @@ use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
 use fs_core_contract::names::HostName;
-use fs_core_door_client::{Ask, DoorClient, Reason, RunOf, Verified, request_stamp, serve_host};
+use fs_core_door_client::{Ask, DoorClient, Reason, Verified, request_stamp, serve_host};
 use fs_core_door_service::{DoorKey, Minter, Seated, Seats, serve_door};
 use fs_core_os::PeerError;
 use fs_core_value::CheckedName;
@@ -244,46 +244,4 @@ fn request_stamp_gives_the_one_refusal_when_the_door_says_no() {
     let refused = request_stamp(&mut f.asker, &ask_of(f.host.connection())).unwrap_err();
     assert_eq!(refused.audit_reason(), Reason::Asked);
     assert_eq!(refused.to_string(), "refused");
-}
-
-#[test]
-fn a_run_ask_reads_back_as_written_and_a_cut_one_is_refused() {
-    let ask = Ask {
-        audience: HostName::parse("host-x").unwrap(),
-        connection: ConnectionId::from_bytes([5; 16]),
-        delegated: None,
-        run: Some(RunOf {
-            run: Reference::parse("urn:uuid:0192f5a0-7b1c-7cde-8f00-0000000000a1").unwrap(),
-            parent: fs_core_connector::Signed {
-                bytes: vec![1, 2, 3],
-                signature: [7; 64],
-            },
-        }),
-    };
-    let bytes = ask.to_bytes().unwrap();
-    assert_eq!(Ask::from_bytes(&bytes), Some(ask));
-    assert!(Ask::from_bytes(&bytes[..bytes.len() - 1]).is_none());
-    let mut long = bytes;
-    long.push(0);
-    assert!(Ask::from_bytes(&long).is_none());
-}
-
-#[test]
-fn an_ask_with_a_value_over_the_two_byte_length_is_not_written_and_request_stamp_refuses_it() {
-    let ask = Ask {
-        audience: HostName::parse("host-x").unwrap(),
-        connection: ConnectionId::from_bytes([5; 16]),
-        delegated: None,
-        run: Some(RunOf {
-            run: Reference::parse("urn:uuid:0192f5a0-7b1c-7cde-8f00-0000000000a1").unwrap(),
-            parent: fs_core_connector::Signed {
-                bytes: vec![0; usize::from(u16::MAX) + 1],
-                signature: [7; 64],
-            },
-        }),
-    };
-    assert!(ask.to_bytes().is_none());
-    let mut f = fixture(true, peer(), peer(), peer());
-    let refused = request_stamp(&mut f.asker, &ask).unwrap_err();
-    assert_eq!(refused.audit_reason(), Reason::Asked);
 }

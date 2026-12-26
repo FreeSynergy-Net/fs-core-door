@@ -66,6 +66,8 @@ pub fn parts() -> StampParts {
         seat: None,
         delegated: None,
         principal: Reference::parse("person:a").unwrap(),
+        origin_acting: Acting::Person,
+        origin_seat: None,
         audience: HostName::parse("host-x").unwrap(),
         home: None,
         peer: peer(),

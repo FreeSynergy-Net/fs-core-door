@@ -93,7 +93,7 @@ impl<S: Seats, D: Decider> Handler<Asker> for DoorHandler<'_, S, D> {
                     caller: run.run.clone(),
                     ..request
                 };
-                self.minter.mint_run(&request, &run.parent, self.decider)
+                self.minter.mint_run(&request, run.parent(), self.decider)
             }
         };
         match minted {
