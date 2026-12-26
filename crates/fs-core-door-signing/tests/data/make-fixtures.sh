@@ -16,7 +16,9 @@ fe=$(gen "key-e@example.invalid" nistp256)
 gpg --batch --pinentry-mode loopback --passphrase '' --quick-add-key "$fa" ed25519 sign never 2>/dev/null
 sub=$(gpg --list-keys --with-colons "$fa" | awk -F: '/^sub/{s=1} s&&/^fpr/{print $10; exit}')
 hex() { od -An -v -tx1 | tr -d ' \n'; }
-for n in a b c d e; do eval "f=\$f$n"; gpg --export "$f" | hex > "$out/key-$n.pub.hex"; done
+keys=("$fa" "$fb" "$fc" "$fd" "$fe")
+names=(a b c d e)
+for i in 0 1 2 3 4; do gpg --export "${keys[$i]}" | hex > "$out/key-${names[$i]}.pub.hex"; done
 sign() { gpg --batch --pinentry-mode loopback --passphrase '' --detach-sign "${@:3}" -o - "$out/content.bin" 2>/dev/null | hex > "$out/$1.sig.hex"; }
 sign sig-a - -u "$fa!"
 sign sig-sub - -u "$sub!"

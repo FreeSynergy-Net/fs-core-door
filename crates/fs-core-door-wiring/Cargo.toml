@@ -18,9 +18,9 @@ fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
 # `Reference`, `PersonRef`, `PartyKind`.
 fs-core-value = { version = "0.1.0", registry = "freesynergy" }
 # The guard chain, the floor and the facts the mint decision runs through.
-fs-core-door-guard = { version = "0.1.0", path = "../fs-core-door-guard" }
+fs-core-door-guard = { version = "0.1.0", path = "../fs-core-door-guard", registry = "freesynergy" }
 # The `Seats` port and `Seated`, which this crate implements.
-fs-core-door-service = { version = "0.1.0", path = "../fs-core-door-service" }
+fs-core-door-service = { version = "0.1.0", path = "../fs-core-door-service", registry = "freesynergy" }
 # The node of this build: its boot clock times the chain (never `Instant`, never the wall clock).
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 # `Ticks`: the stopwatch of the chain and the start time of a measured peer in the rows.

@@ -1,0 +1,214 @@
+//! Pattern: Test rows (epochs, switches, replacing a login, the ceiling of the book, public words).
+
+use super::*;
+
+#[test]
+fn a_raised_epoch_makes_the_old_session_stale_on_the_next_call() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    book.login(&ask(1, "claude-strategy"), &w.parts(&epochs))
+        .unwrap();
+    book.login(&ask(2, "claude-reader"), &w.parts(&epochs))
+        .unwrap();
+    assert_eq!(epochs.raise(&name("claude-strategy")), Ok(1));
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_err()
+    );
+    assert!(
+        book.check(&connection(2), &peer(4242), &w.parts(&epochs))
+            .is_ok(),
+        "only that seat"
+    );
+    // a new login after the raise works at the new epoch
+    book.login(&ask(1, "claude-strategy"), &w.parts(&epochs))
+        .unwrap();
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_ok()
+    );
+    assert_eq!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .unwrap()
+            .epoch(),
+        1
+    );
+}
+
+#[test]
+fn a_change_of_the_voucher_raises_every_seat_it_vouches_for_and_no_other() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    for (n, who) in [
+        (1, "claude-strategy"),
+        (2, "claude-reader"),
+        (3, "other-seat"),
+    ] {
+        book.login(&ask(n, who), &w.parts(&epochs)).unwrap();
+    }
+    assert_eq!(epochs.raise_vouched(&w.seats, &person(1)), Ok(2));
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_err()
+    );
+    assert!(
+        book.check(&connection(2), &peer(4242), &w.parts(&epochs))
+            .is_err()
+    );
+    assert!(
+        book.check(&connection(3), &peer(4242), &w.parts(&epochs))
+            .is_ok(),
+        "the seat of another person stays"
+    );
+}
+
+#[test]
+fn epochs_only_rise_and_a_failed_write_changes_nothing() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let seat = name("claude-strategy");
+    assert_eq!(epochs.raise(&seat), Ok(1));
+    assert_eq!(epochs.raise(&seat), Ok(2));
+    assert_eq!(epochs.current(&seat), Ok(2));
+    w.store.broken.set(true);
+    assert_eq!(epochs.raise(&seat), Err(StoreFailure));
+    w.store.broken.set(false);
+    assert_eq!(epochs.current(&seat), Ok(2), "nothing was written");
+    // the top of the number cannot wrap to zero
+    w.store
+        .map
+        .borrow_mut()
+        .insert(format!("{seat:?}"), u64::MAX);
+    assert_eq!(epochs.raise(&seat), Err(StoreFailure));
+    assert_eq!(epochs.current(&seat), Ok(u64::MAX));
+}
+
+#[test]
+fn the_switches_are_read_live_and_a_switch_that_cannot_be_read_is_closed() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    book.login(&ask(1, "claude-strategy"), &w.parts(&epochs))
+        .unwrap();
+    w.switches.stop.set(Ok(true));
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_err(),
+        "STOP AI pulled"
+    );
+    assert_eq!(
+        book.login(&ask(2, "claude-strategy"), &w.parts(&epochs)),
+        Err(LoginNeeded)
+    );
+    w.switches.stop.set(Ok(false));
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_ok(),
+        "read live: it opens again, the session was never cached closed"
+    );
+    w.switches.mcp.set(Ok(false));
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_err(),
+        "fs.mcp.enabled off"
+    );
+    w.switches.mcp.set(Err(SwitchesFailure));
+    assert!(
+        book.check(&connection(1), &peer(4242), &w.parts(&epochs))
+            .is_err(),
+        "unreadable"
+    );
+    w.switches.mcp.set(Ok(true));
+    w.switches.stop.set(Err(SwitchesFailure));
+    assert_eq!(
+        book.login(&ask(3, "claude-strategy"), &w.parts(&epochs)),
+        Err(LoginNeeded)
+    );
+}
+
+#[test]
+fn a_new_login_on_a_connection_replaces_the_session_and_a_failed_one_leaves_none() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    book.login(&ask(1, "claude-strategy"), &w.parts(&epochs))
+        .unwrap();
+    book.login(&ask(1, "claude-reader"), &w.parts(&epochs))
+        .unwrap();
+    let s = book
+        .check(&connection(1), &peer(4242), &w.parts(&epochs))
+        .unwrap();
+    assert_eq!(s.name(), &name("claude-reader"));
+    assert_eq!(book.len(), 1);
+    assert_eq!(
+        book.login(&ask(1, "unknown-seat"), &w.parts(&epochs)),
+        Err(LoginNeeded)
+    );
+    assert!(
+        book.is_empty(),
+        "a failed login does not keep the old session"
+    );
+}
+
+#[test]
+fn a_public_word_needs_the_sheet_and_the_door_list_and_a_module_cannot_make_its_own_word_public() {
+    let list = PublicWords::standard();
+    assert!(list.answers_without_session("help", true));
+    assert!(list.answers_without_session("version", true));
+    assert!(
+        !list.answers_without_session("help", false),
+        "the sheet says not public"
+    );
+    assert!(
+        !list.answers_without_session("workflow.run", true),
+        "not on the door list"
+    );
+    assert!(list.check_declared("help", true).is_ok());
+    assert!(list.check_declared("workflow.run", false).is_ok());
+    let refused = list.check_declared("workflow.run", true).unwrap_err();
+    assert_eq!(refused.word, "workflow.run");
+    assert!(!list.answers_without_session("workflow.list", true));
+}
+
+#[test]
+fn the_public_list_parses_strictly_enough() {
+    let list = PublicWords::parse("# c\n\n help \nwith space\nversion\n");
+    assert!(
+        list.answers_without_session("help", true) && list.answers_without_session("version", true)
+    );
+    assert!(!list.answers_without_session("with space", true));
+}
+
+#[test]
+fn the_book_has_a_ceiling_and_a_login_sweeps_the_ended_sessions() {
+    let w = world();
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    let on = |n: usize| {
+        let mut login = ask(1, "claude-reader");
+        let bytes = u16::try_from(n).unwrap().to_be_bytes();
+        let mut id = [0_u8; 16];
+        id[..2].copy_from_slice(&bytes);
+        login.connection = ConnectionId::from_bytes(id);
+        login
+    };
+    for n in 0..MAX_SESSIONS {
+        book.login(&on(n), &w.parts(&epochs)).unwrap();
+    }
+    assert_eq!(book.len(), MAX_SESSIONS);
+    assert_eq!(
+        book.login(&on(MAX_SESSIONS), &w.parts(&epochs)),
+        Err(LoginNeeded),
+        "past the ceiling a login is refused"
+    );
+    assert_eq!(
+        book.login(&on(0), &w.parts(&epochs)),
+        Ok(()),
+        "a new login on a held connection replaces its session and needs no room"
+    );
+    w.clock.set_ticks(Duration::from_secs(100 + 2 * 3600));
+    book.login(&on(MAX_SESSIONS), &w.parts(&epochs)).unwrap();
+    assert_eq!(book.len(), 1, "the ended sessions were swept");
+}
