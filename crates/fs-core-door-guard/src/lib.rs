@@ -55,7 +55,6 @@ pub use digest_value::Digest;
 pub use evaluate::Evaluator;
 pub use facts::{ActorFacts, FactsFailure};
 pub use floor::ActorsFloor;
-pub use fs_core_contract::ActorId;
 pub use guard::Guard;
 pub use guard_revision::GuardRevision;
 pub use mark::HighWaterMark;

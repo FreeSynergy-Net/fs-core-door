@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ed25519_dalek::Signer as _;
+use fs_core_connector::Signed;
 use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
@@ -18,7 +19,7 @@ use fs_core_contract::StampParts;
 use fs_core_contract::canonical::{DOMAIN_TAG, encode};
 use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
-use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Signed, SignedEpoch, epoch_bytes};
+use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, SignedEpoch, epoch_bytes};
 use fs_core_time::{Ticks, TicksSource};
 use fs_core_value::{PartyKind, PersonRef, Reference};
 

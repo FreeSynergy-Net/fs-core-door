@@ -71,7 +71,7 @@ fn host() -> (
     (theirs, callers, reasons, thread)
 }
 
-fn stamp_of(connection: fs_core_contract::ConnectionId) -> fs_core_door_client::Signed {
+fn stamp_of(connection: fs_core_contract::ConnectionId) -> fs_core_connector::Signed {
     let mut p = parts();
     p.connection = connection;
     sign(&key(), p)

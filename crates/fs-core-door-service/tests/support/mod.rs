@@ -6,11 +6,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use fs_core_connector::Signed;
 use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
 use fs_core_contract::names::{HostName, ParticipantName};
-use fs_core_door_client::Signed;
 use fs_core_door_service::{Decider, Declined, DoorKey, MintError, MintRequest, Minter};
 use fs_core_time::{BootId, Ticks, TicksSource};
 use fs_core_value::CheckedName;

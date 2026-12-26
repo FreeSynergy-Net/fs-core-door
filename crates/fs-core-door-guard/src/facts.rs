@@ -7,7 +7,8 @@ use crate::Truth;
 
 use fs_core_contract::Acting;
 
-use super::{ActorId, PositiveRef};
+use super::PositiveRef;
+use fs_core_contract::ActorId;
 
 /// Why a fact could not be read.
 #[non_exhaustive]

@@ -5,8 +5,9 @@
 
 mod support;
 
+use fs_core_connector::ConnectionFacts;
 use fs_core_contract::Acting;
-use fs_core_door_client::{ConnectionFacts, DoorClient};
+use fs_core_door_client::DoorClient;
 use fs_core_door_service::{DoorKey, MintRequest, Minter};
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef};
 use support::{

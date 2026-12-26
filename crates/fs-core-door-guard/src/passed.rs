@@ -4,7 +4,8 @@
 
 use crate::GuardRevision;
 
-use super::{ActorId, OperatorRef, RefusalCode, Refused, Target};
+use super::{OperatorRef, RefusalCode, Refused, Target};
+use fs_core_contract::ActorId;
 
 /// Pattern: Capability object - the result of a step that passed: it names the target, the registry revision read and the
 /// actor, and the step that acts takes it BY VALUE and checks it ([`check`](Self::check)). It is not `Clone`, not `Copy` and not

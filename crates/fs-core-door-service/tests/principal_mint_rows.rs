@@ -6,8 +6,9 @@
 
 mod support;
 
+use fs_core_connector::ConnectionFacts;
 use fs_core_contract::Acting;
-use fs_core_door_client::{ConnectionFacts, DoorClient};
+use fs_core_door_client::DoorClient;
 use fs_core_door_service::{Declined, DoorKey, MintError, MintRequest};
 use fs_core_value::{PartyKind, PersonRef, Reference};
 use support::{Counter, Yes, ask, minter, peer, private_dir};

@@ -5,7 +5,8 @@
 use fs_core_value::CheckedName;
 
 use super::*;
-use crate::{ActorId, GroupName};
+use crate::GroupName;
+use fs_core_contract::ActorId;
 use fs_core_contract::names::{ParticipantName, SeatKind};
 
 fn leaf(base: PositiveRef) -> GuardTree {

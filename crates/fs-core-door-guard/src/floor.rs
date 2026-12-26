@@ -7,7 +7,8 @@ use crate::Truth;
 
 use fs_core_contract::Acting;
 
-use super::{ActorId, FactsFailure, OperatorRef, Target};
+use super::{FactsFailure, OperatorRef, Target};
+use fs_core_contract::ActorId;
 
 /// Pattern: Strategy - the compiled actors guard (G6): always applies, can only say yes, no or open, and is AND-ed with every
 /// guard that data built. A guard of data can only ADD to it; data can never replace or skip it. It is handed to

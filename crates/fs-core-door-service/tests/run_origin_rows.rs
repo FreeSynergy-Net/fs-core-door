@@ -5,9 +5,10 @@
 
 mod support;
 
+use fs_core_connector::{ConnectionFacts, Signed};
 use fs_core_contract::Acting;
 use fs_core_contract::names::HostName;
-use fs_core_door_client::{Ask, ConnectionFacts, DoorClient, RunOf, Signed, Verified};
+use fs_core_door_client::{Ask, DoorClient, RunOf, Verified};
 use fs_core_door_service::{DoorKey, MintRequest};
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef};
 use support::{

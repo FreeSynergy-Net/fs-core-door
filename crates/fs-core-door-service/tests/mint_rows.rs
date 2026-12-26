@@ -7,7 +7,8 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fs_core_door_client::{ConnectionFacts, DoorClient, LIFE_CEILING, Reason};
+use fs_core_connector::ConnectionFacts;
+use fs_core_door_client::{DoorClient, LIFE_CEILING, Reason};
 use fs_core_door_service::{Declined, DoorKey, MintError, Minter};
 use support::{Counter, No, Yes, ask, minter, peer, private_dir};
 

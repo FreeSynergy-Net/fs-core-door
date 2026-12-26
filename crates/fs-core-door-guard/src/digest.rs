@@ -4,9 +4,8 @@
 
 use crate::Digest;
 
-use super::{
-    ActorId, GuardBody, GuardRef, GuardTree, PositiveRef, StoredActor, StoredBase, StoredTree,
-};
+use super::{GuardBody, GuardRef, GuardTree, PositiveRef, StoredActor, StoredBase, StoredTree};
+use fs_core_contract::ActorId;
 
 /// The SHA-256 of the bound guard set in its canonical form: every guard as one line (family, kind, instance, level, body), the
 /// lines sorted, so the order a store lists them in does not matter, but ANY change does (a removed guard, a looser guard in the

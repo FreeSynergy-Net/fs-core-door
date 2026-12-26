@@ -3,9 +3,9 @@
 //! Pattern: Template Method (verify the parent, bind the asker, decide, sign, record) in one function. Deviation: none.
 
 use ed25519_dalek::Signature;
+use fs_core_connector::Signed;
 use fs_core_contract::Acting;
 use fs_core_contract::canonical::{DOMAIN_TAG, decode};
-use fs_core_door_client::Signed;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef};
 
 use super::{Decider, Declined, MintError, MintRequest, Minter, RunRecord};

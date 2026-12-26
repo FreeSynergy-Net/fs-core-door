@@ -25,8 +25,6 @@ mod refusal;
 pub use ask::{Ask, RunOf, request_stamp};
 pub use client::{DoorClient, LIFE_CEILING, Parent, Verified, WriteGrant};
 pub use epoch::{EPOCH_DOMAIN_TAG, EpochView, SignedEpoch, epoch_bytes};
-pub use fs_core_connector::{Checker, ConnectionFacts, Signed};
-pub use fs_core_time::TicksSource;
 pub use host::serve_host;
 pub use owner::OwnerRule;
 pub use refusal::{Reason, Refused};

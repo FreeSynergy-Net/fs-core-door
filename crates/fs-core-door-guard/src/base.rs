@@ -2,8 +2,8 @@
 //!
 //! Pattern: Value Object over a closed set - each base NAMES who passes.
 
-use super::ActorId;
 use super::GroupName;
+use fs_core_contract::ActorId;
 
 /// Pattern: Value Object - a positive base: a statement that says WHO passes. There is no `Any`, `Everyone` or `True` base,
 /// and an empty allow-list lets NOBODY pass (never "no list = all").
