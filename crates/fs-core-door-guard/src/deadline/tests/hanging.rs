@@ -89,3 +89,21 @@ fn many_callers_at_once_never_pass_the_bound_of_live_workers() {
     release.store(true, Ordering::SeqCst);
     wait_for(|| d.live() == 0 && d.stuck() == 0);
 }
+
+#[test]
+fn a_restart_of_the_host_is_due_exactly_while_a_worker_is_stuck() {
+    let release = Arc::new(AtomicBool::new(false));
+    let d = deadline(hanging(&release), Truth::Yes, 2);
+    assert!(!d.host_restart_due(), "nothing stuck at the start");
+    assert!(run(&d).is_err());
+    assert!(d.host_restart_due(), "one hanging worker: restart");
+    release.store(true, Ordering::SeqCst);
+    wait_for(|| !d.host_restart_due());
+    assert!(!d.host_restart_due(), "the worker ended: no restart");
+    let ok = deadline(ModuleOperators::none(), Truth::Yes, 2);
+    assert!(run(&ok).is_ok());
+    assert!(
+        !ok.host_restart_due(),
+        "a good step never asks for a restart"
+    );
+}
