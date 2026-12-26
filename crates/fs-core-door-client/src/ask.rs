@@ -22,7 +22,30 @@ pub struct Ask {
     pub connection: ConnectionId,
     /// The person to act for (a delegated stamp).
     pub delegated: Option<Reference>,
+    /// The stamp of a RUN: the run and the verified call it starts from. A run ask never names a person to act for.
+    pub run: Option<RunOf>,
 }
+
+/// What a run stamp is asked for: the reference of the run (the caller of its stamp) and the PARENT stamp, the [`Signed`] of the
+/// verified call the run starts from. The door checks its own signature on the parent and takes the principal from it, never from a
+/// field the host sends.
+#[derive(Clone, Debug)]
+pub struct RunOf {
+    /// The reference of the run.
+    pub run: Reference,
+    /// The stamp of the call the run starts from.
+    pub parent: Signed,
+}
+
+impl PartialEq for RunOf {
+    fn eq(&self, other: &Self) -> bool {
+        self.run == other.run
+            && self.parent.bytes == other.parent.bytes
+            && self.parent.signature == other.parent.signature
+    }
+}
+
+impl Eq for RunOf {}
 
 impl Ask {
     /// The bytes of the ask.
@@ -31,11 +54,23 @@ impl Ask {
         let mut out = vec![1];
         text(&mut out, self.audience.as_str());
         out.extend_from_slice(self.connection.as_bytes());
-        match &self.delegated {
-            None => out.push(0),
-            Some(person) => {
+        match (&self.delegated, &self.run) {
+            (None, None) => out.push(0),
+            (Some(person), None) => {
                 out.push(1);
                 text(&mut out, &person.canonical());
+            }
+            // A run ask never names a person: the door takes the principal from the parent stamp.
+            (_, Some(run)) => {
+                out.push(2);
+                text(&mut out, &run.run.canonical());
+                out.extend_from_slice(&run.parent.signature);
+                out.extend_from_slice(
+                    &u16::try_from(run.parent.bytes.len())
+                        .unwrap_or(u16::MAX)
+                        .to_be_bytes(),
+                );
+                out.extend_from_slice(&run.parent.bytes);
             }
         }
         out
@@ -48,12 +83,29 @@ impl Ask {
         let (audience, rest) = read_text(rest).filter(|_| *version == 1)?;
         let (id, rest) = rest.split_first_chunk::<16>()?;
         let (flag, rest) = rest.split_first()?;
-        let delegated = match flag {
-            0 if rest.is_empty() => None,
+        let (delegated, run) = match flag {
+            0 if rest.is_empty() => (None, None),
             1 => {
                 let (person, rest) = read_text(rest)?;
                 rest.is_empty().then_some(())?;
-                Some(Reference::parse(&person).ok()?)
+                (Some(Reference::parse(&person).ok()?), None)
+            }
+            2 => {
+                let (run, rest) = read_text(rest)?;
+                let (signature, rest) = rest.split_first_chunk::<64>()?;
+                let (bytes, rest) = read_bytes(rest)?;
+                rest.is_empty().then_some(())?;
+                let parent = Signed {
+                    bytes,
+                    signature: *signature,
+                };
+                (
+                    None,
+                    Some(RunOf {
+                        run: Reference::parse(&run).ok()?,
+                        parent,
+                    }),
+                )
             }
             _ => return None,
         };
@@ -61,6 +113,7 @@ impl Ask {
             audience: HostName::parse(&audience).ok()?,
             connection: ConnectionId::from_bytes(*id),
             delegated,
+            run,
         })
     }
 }
@@ -68,6 +121,14 @@ impl Ask {
 fn text(out: &mut Vec<u8>, value: &str) {
     out.extend_from_slice(&u16::try_from(value.len()).unwrap_or(u16::MAX).to_be_bytes());
     out.extend_from_slice(value.as_bytes());
+}
+
+fn read_bytes(bytes: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+    let (length, rest) = bytes.split_first_chunk::<2>()?;
+    let length = usize::from(u16::from_be_bytes(*length));
+    (rest.len() >= length).then_some(())?;
+    let (value, rest) = rest.split_at(length);
+    Some((value.to_vec(), rest))
 }
 
 fn read_text(bytes: &[u8]) -> Option<(String, &[u8])> {

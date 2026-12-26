@@ -86,7 +86,17 @@ impl<S: Seats, D: Decider> Handler<Asker> for DoorHandler<'_, S, D> {
             peer: asker.0.peer,
             connection: ask.connection,
         };
-        match self.minter.mint(&request, self.decider) {
+        let minted = match &ask.run {
+            None => self.minter.mint(&request, self.decider),
+            Some(run) => {
+                let request = MintRequest {
+                    caller: run.run.clone(),
+                    ..request
+                };
+                self.minter.mint_run(&request, &run.parent, self.decider)
+            }
+        };
+        match minted {
             Ok(signed) => Answer::Body(
                 Message {
                     stamp: Some(signed),

@@ -4,11 +4,12 @@
 //! the guard chain, the read model and the confirmations, behind one port). A stamp is bound to the connection, the audience and the
 //! peer it is made for, to the boot of the counter, and to the rights epoch of the moment; its life is data, never over the ceiling.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use ed25519_dalek::Signer as _;
+use ed25519_dalek::{Signature, Signer as _};
 use fs_core_contract::Acting;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
@@ -16,7 +17,7 @@ use fs_core_contract::Stamp;
 use fs_core_contract::StampParts;
 use fs_core_contract::Ticks;
 use fs_core_contract::TicksSource;
-use fs_core_contract::canonical::{DOMAIN_TAG, encode};
+use fs_core_contract::canonical::{DOMAIN_TAG, decode, encode};
 use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
 use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Signed, SignedEpoch, epoch_bytes};
@@ -102,6 +103,8 @@ pub struct Minter {
     ticks: Arc<dyn TicksSource>,
     life: Duration,
     epoch: AtomicU64,
+    /// The door's own record of the runs it stamped: the run, its principal and when the record ends (the end of the parent stamp).
+    runs: Mutex<HashMap<Reference, (Reference, Ticks)>>,
 }
 
 impl Minter {
@@ -125,6 +128,7 @@ impl Minter {
             ticks,
             life,
             epoch: AtomicU64::new(epoch),
+            runs: Mutex::new(HashMap::new()),
         })
     }
 
@@ -170,6 +174,65 @@ impl Minter {
             signature: self.sign(DOMAIN_TAG, &bytes),
             bytes,
         })
+    }
+
+    /// Mints the stamp of a RUN: acting is `Run`, the caller is the reference of the run, the principal is the one of the PARENT stamp.
+    /// The parent must carry the door's own signature, this boot, a life that has not ended and a rights epoch no older than now; the
+    /// principal never comes from the request. The door keeps (run, principal) until the parent ends: another principal for the same
+    /// run in that time is `principal-conflict`.
+    ///
+    /// # Errors
+    /// [`MintError`]; nothing is signed and nothing is recorded on an error.
+    pub fn mint_run(
+        &self,
+        ask: &MintRequest,
+        parent: &Signed,
+        decider: &dyn Decider,
+    ) -> Result<Signed, MintError> {
+        let no = |code| MintError::Declined(Declined(code));
+        let mut message = Vec::with_capacity(DOMAIN_TAG.len() + parent.bytes.len());
+        message.extend_from_slice(DOMAIN_TAG.as_bytes());
+        message.extend_from_slice(&parent.bytes);
+        self.key
+            .public()
+            .verify_strict(&message, &Signature::from_bytes(&parent.signature))
+            .map_err(|_| no("parent-invalid"))?;
+        let parent_stamp = decode(&parent.bytes).map_err(|_| no("parent-invalid"))?;
+        let (boot, now) = self.counter()?;
+        if *parent_stamp.boot() != boot || parent_stamp.issued() > now {
+            return Err(no("parent-invalid"));
+        }
+        if parent_stamp.expiry() <= now {
+            return Err(no("parent-expired"));
+        }
+        if parent_stamp.rights_epoch() < self.epoch() {
+            return Err(no("parent-stale"));
+        }
+        let principal = parent_stamp.principal().clone();
+        let mut run_ask = ask.clone();
+        run_ask.acting = Acting::Run;
+        run_ask.delegated = None;
+        run_ask.principal = Some(PersonRef {
+            id: principal.clone(),
+            kind: PartyKind::Person,
+            frozen_copy: None,
+        });
+        {
+            let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+            runs.retain(|_, (_, ends)| *ends > now);
+            if runs
+                .get(&run_ask.caller)
+                .is_some_and(|(known, _)| *known != principal)
+            {
+                return Err(no("principal-conflict"));
+            }
+        }
+        let signed = self.mint(&run_ask, decider)?;
+        self.runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(run_ask.caller, (principal, parent_stamp.expiry()));
+        Ok(signed)
     }
 
     /// A right, seat, group or door rule changed: raises the epoch by one and returns the signed event to announce.
