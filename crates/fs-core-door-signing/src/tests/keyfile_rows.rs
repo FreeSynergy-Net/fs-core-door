@@ -3,8 +3,8 @@
 //! Pattern: Test rows (the key file and its trust).
 
 use std::fs;
-use std::path::Path;
 use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 
 use fs_core_os::PathFloor;
 
@@ -130,5 +130,16 @@ fn load_system_takes_only_the_one_system_data_place_as_anchor() {
             Reason::NoKeys,
             "{path}"
         );
+    }
+}
+
+#[test]
+fn an_existing_root_owned_file_in_a_compiled_tool_folder_but_outside_system_data_gives_no_keys() {
+    // /usr/bin/env exists and is root-owned on a way only root owns, inside a compiled system folder: with its own folder as the
+    // anchor it would be judged fine and read (and fail as a key file); with SYSTEM_DATA as the only anchor it is refused before any
+    // reading (skipped where the file is missing)
+    let path = Path::new("/usr/bin/env");
+    if path.is_file() {
+        assert_eq!(reason(TrustedKeys::load_system(path)), Reason::NoKeys);
     }
 }
