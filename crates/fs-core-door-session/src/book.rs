@@ -30,7 +30,7 @@ pub const AI_CEILING: Duration = Duration::from_hours(1);
 /// (the same [`LoginNeeded`]), so a program that opens many connections cannot grow the book without bound.
 pub const MAX_SESSIONS: usize = 256;
 
-/// The most sessions ONE seat may hold at once (on different connections): a seat that opens many connections cannot fill the book
+/// The most sessions ONE seat (a name of one user) may hold at once (on different connections): a seat that opens many connections cannot fill the book
 /// for the others. A login past this number is refused with the same [`LoginNeeded`].
 pub const MAX_SESSIONS_PER_SEAT: usize = 16;
 
@@ -181,7 +181,7 @@ impl SessionBook {
         let held = self
             .sessions
             .values()
-            .filter(|s| s.name == seat.name)
+            .filter(|s| s.name == seat.name && s.peer.uid == ask.peer.uid)
             .count();
         if held >= MAX_SESSIONS_PER_SEAT {
             return Err(LoginNeeded);

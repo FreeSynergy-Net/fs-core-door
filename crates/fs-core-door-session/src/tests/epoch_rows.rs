@@ -228,6 +228,24 @@ fn one_seat_cannot_fill_the_book_for_the_others() {
 }
 
 #[test]
+fn the_cap_of_a_seat_counts_one_user_only() {
+    let mut w = world();
+    let mut other_user = w.seats.list[1].clone();
+    other_user.uid = 1001;
+    w.seats.list.push(other_user);
+    let epochs = Epochs::new(&w.store);
+    let mut book = SessionBook::new();
+    for n in 0..MAX_SESSIONS_PER_SEAT {
+        book.login(&on(n, "claude-reader"), &w.parts(&epochs))
+            .unwrap();
+    }
+    let mut other = on(2000, "claude-reader");
+    other.peer.uid = 1001;
+    book.login(&other, &w.parts(&epochs))
+        .expect("the same seat name of another user has its own count");
+}
+
+#[test]
 fn the_book_has_a_ceiling_and_a_login_sweeps_the_ended_sessions() {
     let w = world_with_seats(MAX_SESSIONS / MAX_SESSIONS_PER_SEAT);
     let epochs = Epochs::new(&w.store);
