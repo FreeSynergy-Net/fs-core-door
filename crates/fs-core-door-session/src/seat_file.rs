@@ -1,21 +1,30 @@
-//! The registered AI seats, read from one root-owned file.
+//! The registered AI seats, read from one root-owned TOML file.
 //!
-//! Pattern: Repository (read-only) over a strict text file, read through the trusted-path part (the whole way and the file judged
-//! by handle, no link followed, read once from the judged handle, bounded). WRITING the file is registering, widening or re-vouching
-//! a seat: human-only words with the door's one-shot confirmation, not here. A file that does not parse is refused as a whole, and
-//! the door then knows NO AI seat (fail closed).
+//! Pattern: Repository (read-only) over a typed TOML file, read by the ONE trusted reader of the door (`read_trusted_toml`: the whole
+//! way and the file judged by handle, no link followed, read once, bounded, `format` the first key, unknown fields refused). WRITING
+//! the file is registering, widening or re-vouching a seat: human-only words with the door's one-shot confirmation, not here. A file
+//! that does not read is refused as a whole, and the door then knows NO AI seat (fail closed).
 //!
-//! The format, one row per line, words split by one space (`#` lines and blank lines are skipped):
-//! `seat <name> <uid> <image-path> <voucher> <word>,<word>,...`
-//! where `<name>` is the seat name, `<uid>` the user the program runs as, `<image-path>` the canonical path of the installed program
-//! (no space), `<voucher>` the IRI of the person who answers for the seat, and the last word the command keys of the profile.
+//! ```toml
+//! format = "fs-seats/1"
+//!
+//! [[seat]]
+//! name = "claude-reader"          # the seat name
+//! uid = 1000                      # the user the program runs as
+//! image = "/usr/bin/fs-starter"   # the canonical path of the installed program
+//! voucher = "urn:uuid:..."        # the person who answers for the seat
+//! words = ["workflow.list"]       # the command keys of the profile
+//! ```
 
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use fs_core_contract::names::ParticipantName;
-use fs_core_os::{PathFloor, PathTarget};
+#[cfg(test)]
+use fs_core_door_signing::parse_toml;
+use fs_core_door_signing::read_trusted_toml;
+use fs_core_os::PathFloor;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
+use serde::Deserialize;
 
 use crate::seats::{AiSeat, AiSeats, SeatsFailure};
 
@@ -23,11 +32,36 @@ use crate::seats::{AiSeat, AiSeats, SeatsFailure};
 pub const MAX_SEAT_FILE: u64 = 256 * 1024;
 /// The most seats one file may hold.
 pub const MAX_SEATS: usize = 1024;
+/// The format key of the file.
+pub const SEAT_FORMAT: &str = "fs-seats/1";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Raw {
+    #[allow(
+        dead_code,
+        reason = "the format key is checked by the reader before the fields are read"
+    )]
+    format: String,
+    #[serde(default)]
+    seat: Vec<RawSeat>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSeat {
+    name: String,
+    uid: u32,
+    image: String,
+    voucher: String,
+    words: Vec<String>,
+}
 
 /// The seat file was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SeatFileRefused {
-    /// The 1-based line, `0` when the file as a whole was refused (not found, not trusted, unreadable, too long).
+    /// The 1-based seat (the n-th `[[seat]]`), `0` when the file as a whole was refused (not found, not trusted, unreadable, too long,
+    /// wrong format, a field that does not fit).
     pub line: usize,
     /// What is wrong.
     pub reason: &'static str,
@@ -53,59 +87,45 @@ impl SeatFile {
         )
     }
 
-    /// Reads the file: judged by the trusted-path part of this build's node, read once from the judged handle, bounded.
+    /// Reads the file through the one trusted reader.
     pub(crate) fn load(path: &Path, floor: &PathFloor) -> Result<Self, SeatFileRefused> {
-        let whole = |reason| SeatFileRefused { line: 0, reason };
-        let node = fs_core_os::this_node();
-        let judged = node
-            .trusted_path()
-            .judge(path, floor, PathTarget::File)
-            .map_err(|_| whole("the file is missing or not on a trusted path"))?;
-        let file = node
-            .file_handle()
-            .reopen_for_read(&judged)
-            .map_err(|_| whole("the file cannot be opened"))?;
-        let mut text = String::new();
-        file.take(MAX_SEAT_FILE + 1)
-            .read_to_string(&mut text)
-            .map_err(|_| whole("the file does not read"))?;
-        if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_SEAT_FILE {
-            return Err(whole("the file is too long"));
-        }
-        Self::parse(&text)
+        let raw: Raw = read_trusted_toml(path, floor, SEAT_FORMAT, MAX_SEAT_FILE).map_err(|e| {
+            SeatFileRefused {
+                line: 0,
+                reason: e.reason,
+            }
+        })?;
+        Self::from_raw(raw)
     }
 
-    /// Reads the rows strictly.
+    /// Reads text already in memory with the same rules (the rows of this crate).
+    #[cfg(test)]
     pub(crate) fn parse(text: &str) -> Result<Self, SeatFileRefused> {
+        let raw: Raw = parse_toml(text, SEAT_FORMAT).map_err(|e| SeatFileRefused {
+            line: 0,
+            reason: e.reason,
+        })?;
+        Self::from_raw(raw)
+    }
+
+    fn from_raw(raw: Raw) -> Result<Self, SeatFileRefused> {
         let mut seats: Vec<AiSeat> = Vec::new();
-        for (index, line) in text.lines().enumerate() {
+        for (index, row) in raw.seat.into_iter().enumerate() {
             let bad = |reason| SeatFileRefused {
                 line: index + 1,
                 reason,
             };
-            let line = line.trim_end();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let parts: Vec<&str> = line.split(' ').collect();
-            let ["seat", name, uid, image, voucher, words] = parts.as_slice() else {
-                return Err(bad("an unknown kind of row or a wrong number of words"));
-            };
-            let name =
-                ParticipantName::parse(name).map_err(|_| bad("the seat name is not a name"))?;
-            let uid: u32 = uid
-                .parse()
-                .map_err(|_| bad("the user id is not a number"))?;
-            if !image.starts_with('/')
-                || image.contains("..")
-                || image.bytes().any(|b| b.is_ascii_control())
+            let name = ParticipantName::parse(&row.name)
+                .map_err(|_| bad("the seat name is not a name"))?;
+            if !row.image.starts_with('/')
+                || row.image.contains("..")
+                || row.image.bytes().any(|b| b.is_ascii_control())
             {
                 return Err(bad("the program path is not an absolute canonical path"));
             }
-            let voucher =
-                Reference::parse(voucher).map_err(|_| bad("the voucher is not a reference"))?;
-            let words: Vec<String> = words.split(',').map(str::to_owned).collect();
-            if words.iter().any(|w| !word_ok(w)) {
+            let voucher = Reference::parse(&row.voucher)
+                .map_err(|_| bad("the voucher is not a reference"))?;
+            if row.words.iter().any(|w| !word_ok(w)) {
                 return Err(bad(
                     "a granted word is empty or has a character outside a-z 0-9 . - _",
                 ));
@@ -113,19 +133,19 @@ impl SeatFile {
             if seats.len() >= MAX_SEATS {
                 return Err(bad("more seats than the file may hold"));
             }
-            if seats.iter().any(|s| s.uid == uid && s.name == name) {
+            if seats.iter().any(|s| s.uid == row.uid && s.name == name) {
                 return Err(bad("the seat of this user is defined twice"));
             }
             seats.push(AiSeat {
                 name,
-                uid,
-                image_path: (*image).to_owned(),
+                uid: row.uid,
+                image_path: row.image,
                 voucher: PersonRef {
                     id: voucher,
                     kind: PartyKind::Person,
                     frozen_copy: None,
                 },
-                words,
+                words: row.words,
             });
         }
         Ok(Self { seats })

@@ -19,6 +19,9 @@ fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
 fs-core-value = { version = "0.3.0", registry = "freesynergy" }
 # The key-file part (the epoch store): new names only, never overwritten, never followed through a link.
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
+# The one reader of the root-owned settings files (typed TOML, trusted path).
+fs-core-door-signing = { version = "0.1.0", path = "../fs-core-door-signing", registry = "freesynergy" }
+serde = { version = "1", features = ["derive"] }
 # `TicksSource`, `BootId`, `Ticks`: the boot clock the lifetime is counted on.
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
 

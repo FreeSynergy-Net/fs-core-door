@@ -19,6 +19,9 @@ pgp = { version = "=0.23.1", default-features = false }
 sha2 = "0.11"
 # The instant of the key file (`Utc`).
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
+# The one reader of the root-owned settings files of the door (typed, strict): foreign crates used unchanged, no default features.
+toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
+serde = "1"
 # `check_trusted_path`: the root-owned key file and its folder.
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 

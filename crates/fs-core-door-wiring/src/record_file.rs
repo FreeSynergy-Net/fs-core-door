@@ -1,24 +1,35 @@
-//! The real seat records: one root-owned text file, read through the trusted-path part.
+//! The real seat records: one root-owned TOML file, read by the one trusted reader of the door.
 //!
-//! Pattern: Repository (read-only) over a strict text file; the whole way and the file are judged by handle (no link followed), the file
-//! is read once from the judged handle under a size bound. WRITING the file grants a stamp identity: a human-only word of its own
-//! with the door's one-shot confirmation, not here. A file that does not parse is refused as a whole and the door then knows NO seat
-//! (fail closed).
+//! Pattern: Repository (read-only) over a typed file; `read_trusted_toml` judges the whole way and the file by handle (no link
+//! followed), reads once under a bound, wants `format` as the first key and refuses unknown fields. WRITING the file grants a stamp
+//! identity: a human-only word of its own with the door's one-shot confirmation, not here. A file that does not read is refused as a
+//! whole and the door then knows NO seat (fail closed).
 //!
-//! One row per line, words split by one space (`#` lines and blank lines are skipped):
-//! `record <acting> <uid> <image-path> <caller> <seat|-> <home|-> <principal|-> <audiences|-> <person-input>`
-//! where `<acting>` is `person`, `ai` or `machine` (a run is never a record), `<uid>` the user the program runs as, `<image-path>` the
-//! canonical path of the installed program, `<caller>`, `<home>` and `<principal>` references (`-` for none), `<seat>` the seat name,
-//! `<audiences>` the hosts it may ask a stamp for (comma separated, `-` for none) and `<person-input>` `yes` for a program that takes a
-//! person's real input, otherwise `no`. A person has no principal; an AI or a machine has one.
+//! ```toml
+//! format = "fs-seat-records/1"
+//!
+//! [[record]]
+//! acting = "ai"                    # person, ai or machine (a run is never a record)
+//! uid = 1000                       # the user the program runs as
+//! image = "/usr/bin/fs-agent"      # the canonical path of the installed program
+//! caller = "urn:uuid:..."          # the reference the stamps carry as caller
+//! seat = "claude-reader"           # optional: the seat name
+//! home = "urn:uuid:..."            # optional
+//! principal = "urn:uuid:..."       # a person: none; an ai or a machine: the person it answers to
+//! audiences = ["fs-workflow"]      # the hosts it may ask a stamp for (default none)
+//! person_input = false             # true only for a person seat whose program takes a person's real input
+//! ```
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use fs_core_contract::Acting;
 use fs_core_contract::names::{HostName, ParticipantName};
-use fs_core_os::{PathFloor, PathTarget};
+#[cfg(test)]
+use fs_core_door_signing::parse_toml;
+use fs_core_door_signing::read_trusted_toml;
+use fs_core_os::PathFloor;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
+use serde::Deserialize;
 use sha2::Digest as _;
 
 use crate::{ImageId, RecordsError, SeatRecord, SeatRecords};
@@ -27,11 +38,42 @@ use crate::{ImageId, RecordsError, SeatRecord, SeatRecords};
 pub const MAX_RECORD_FILE: u64 = 256 * 1024;
 /// The most records one file may hold.
 pub const MAX_RECORDS: usize = 1024;
+/// The format key of the file.
+pub const RECORD_FORMAT: &str = "fs-seat-records/1";
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Raw {
+    #[allow(
+        dead_code,
+        reason = "the format key is checked by the reader before the fields are read"
+    )]
+    format: String,
+    #[serde(default)]
+    record: Vec<RawRecord>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRecord {
+    acting: String,
+    uid: u32,
+    image: String,
+    caller: String,
+    seat: Option<String>,
+    home: Option<String>,
+    principal: Option<String>,
+    #[serde(default)]
+    audiences: Vec<String>,
+    #[serde(default)]
+    person_input: bool,
+}
 
 /// The record file was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordFileRefused {
-    /// The 1-based line, `0` when the file as a whole was refused (not found, not trusted, unreadable, too long).
+    /// The 1-based record (the n-th `[[record]]`), `0` when the file as a whole was refused (not found, not trusted, unreadable, too
+    /// long, wrong format, a field that does not fit).
     pub line: usize,
     /// What is wrong.
     pub reason: &'static str,
@@ -57,39 +99,36 @@ impl RecordFile {
     }
 
     pub(crate) fn load(path: &Path, floor: &PathFloor) -> Result<Self, RecordFileRefused> {
-        let whole = |reason| RecordFileRefused { line: 0, reason };
-        let node = fs_core_os::this_node();
-        let judged = node
-            .trusted_path()
-            .judge(path, floor, PathTarget::File)
-            .map_err(|_| whole("the file is missing or not on a trusted path"))?;
-        let file = node
-            .file_handle()
-            .reopen_for_read(&judged)
-            .map_err(|_| whole("the file cannot be opened"))?;
-        let mut text = String::new();
-        file.take(MAX_RECORD_FILE + 1)
-            .read_to_string(&mut text)
-            .map_err(|_| whole("the file does not read"))?;
-        if u64::try_from(text.len()).unwrap_or(u64::MAX) > MAX_RECORD_FILE {
-            return Err(whole("the file is too long"));
-        }
-        Self::parse(&text)
+        let whole = |e: fs_core_door_signing::TomlRefused| RecordFileRefused {
+            line: 0,
+            reason: e.reason,
+        };
+        // the digest is of the bytes the reader judged, so the file is read ONCE, as text, and parsed from that text
+        let raw: Raw =
+            read_trusted_toml(path, floor, RECORD_FORMAT, MAX_RECORD_FILE).map_err(whole)?;
+        let digest = digest_of(&raw);
+        Self::from_raw(raw, digest)
     }
 
-    /// Reads the rows strictly.
+    /// Reads text already in memory with the same rules (the rows of this crate).
+    #[cfg(test)]
     pub(crate) fn parse(text: &str) -> Result<Self, RecordFileRefused> {
+        let raw: Raw = parse_toml(text, RECORD_FORMAT).map_err(|e| RecordFileRefused {
+            line: 0,
+            reason: e.reason,
+        })?;
+        let digest = sha2::Sha256::digest(text.as_bytes()).into();
+        Self::from_raw(raw, digest)
+    }
+
+    fn from_raw(raw: Raw, digest: [u8; 32]) -> Result<Self, RecordFileRefused> {
         let mut rows: Vec<(SeatRecord, bool)> = Vec::new();
-        for (index, line) in text.lines().enumerate() {
+        for (index, row) in raw.record.into_iter().enumerate() {
             let bad = |reason| RecordFileRefused {
                 line: index + 1,
                 reason,
             };
-            let line = line.trim_end();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let row = parse_row(line).map_err(bad)?;
+            let row = parse_row(row).map_err(bad)?;
             if rows.len() >= MAX_RECORDS {
                 return Err(bad("more records than the file may hold"));
             }
@@ -101,13 +140,10 @@ impl RecordFile {
             }
             rows.push(row);
         }
-        Ok(Self {
-            rows,
-            digest: sha2::Sha256::digest(text.as_bytes()).into(),
-        })
+        Ok(Self { rows, digest })
     }
 
-    /// The SHA-256 of the text this file was read from: two files with the same digest give the same records.
+    /// The SHA-256 of what this file was read from: two files with the same digest give the same records.
     #[must_use]
     pub const fn digest(&self) -> &[u8; 32] {
         &self.digest
@@ -127,30 +163,14 @@ impl RecordFile {
 }
 
 /// One row: the record and whether its program takes a person's real input.
-fn parse_row(line: &str) -> Result<(SeatRecord, bool), &'static str> {
-    let parts: Vec<&str> = line.split(' ').collect();
-    let [
-        "record",
-        acting,
-        uid,
-        image,
-        caller,
-        seat,
-        home,
-        principal,
-        audiences,
-        input,
-    ] = parts.as_slice()
-    else {
-        return Err("an unknown kind of row or a wrong number of words");
-    };
-    let acting = match *acting {
+fn parse_row(row: RawRecord) -> Result<(SeatRecord, bool), &'static str> {
+    let acting = match row.acting.as_str() {
         "person" => Acting::Person,
         "ai" => Acting::Ai,
         "machine" => Acting::Machine,
         _ => return Err("the acting is not person, ai or machine"),
     };
-    let uid: u32 = uid.parse().map_err(|_| "the user id is not a number")?;
+    let image = row.image;
     if !image.starts_with('/')
         || image.contains("..")
         || image.bytes().any(|b| b.is_ascii_control())
@@ -158,12 +178,16 @@ fn parse_row(line: &str) -> Result<(SeatRecord, bool), &'static str> {
         return Err("the program path is not an absolute canonical path");
     }
     let reference = |text: &str| Reference::parse(text).map_err(|_| "not a reference");
-    let caller = reference(caller)?;
-    let seat = optional(seat)
+    let caller = reference(&row.caller)?;
+    let seat = row
+        .seat
+        .as_deref()
         .map(|name| ParticipantName::parse(name).map_err(|_| "the seat name is not a name"))
         .transpose()?;
-    let home = optional(home).map(reference).transpose()?;
-    let principal = optional(principal)
+    let home = row.home.as_deref().map(reference).transpose()?;
+    let principal = row
+        .principal
+        .as_deref()
         .map(|text| {
             reference(text).map(|id| PersonRef {
                 id,
@@ -175,25 +199,18 @@ fn parse_row(line: &str) -> Result<(SeatRecord, bool), &'static str> {
     if (acting == Acting::Person) != principal.is_none() {
         return Err("a person has no principal, an ai or a machine has one");
     }
-    let audiences = match optional(audiences) {
-        None => Vec::new(),
-        Some(list) => list
-            .split(',')
-            .map(|name| HostName::parse(name).map_err(|_| "an audience is not a host name"))
-            .collect::<Result<Vec<_>, _>>()?,
-    };
-    let takes_input = match *input {
-        "yes" => true,
-        "no" => false,
-        _ => return Err("the person-input word is not yes or no"),
-    };
-    if takes_input && acting != Acting::Person {
+    let audiences = row
+        .audiences
+        .iter()
+        .map(|name| HostName::parse(name).map_err(|_| "an audience is not a host name"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if row.person_input && acting != Acting::Person {
         return Err("only a person seat may take a person's real input");
     }
     let record = SeatRecord {
-        uid,
+        uid: row.uid,
         image: ImageId {
-            path: (*image).to_owned(),
+            path: image,
             device: 0,
             inode: 0,
         },
@@ -204,12 +221,31 @@ fn parse_row(line: &str) -> Result<(SeatRecord, bool), &'static str> {
         principal,
         audiences,
     };
-    Ok((record, takes_input))
+    Ok((record, row.person_input))
 }
 
-/// `-` is "none".
-fn optional(word: &str) -> Option<&str> {
-    (word != "-").then_some(word)
+/// The digest of a record file read through the trusted reader: of the typed content in a fixed form, so two files with the same
+/// content have the same digest whatever their spelling.
+fn digest_of(raw: &Raw) -> [u8; 32] {
+    let mut hasher = sha2::Sha256::new();
+    for r in &raw.record {
+        hasher.update(
+            format!(
+                "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}\n",
+                r.acting,
+                r.uid,
+                r.image,
+                r.caller,
+                r.seat,
+                r.home,
+                r.principal,
+                r.audiences,
+                r.person_input
+            )
+            .as_bytes(),
+        );
+    }
+    hasher.finalize().into()
 }
 
 impl SeatRecords for RecordFile {

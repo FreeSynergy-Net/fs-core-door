@@ -1,2 +1,3 @@
-plan-id: 00112233445566778899aabbccddeeff
-rpm -U -- /var/cache/freesynergy/example.rpm
+format = "fs-install-plan/1"
+plan_id = "00112233445566778899aabbccddeeff"
+file = "/var/cache/freesynergy/example.rpm"

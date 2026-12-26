@@ -2,7 +2,7 @@
 //!
 //! Pattern: Port ([`PlanVerifier`]) with one adapter ([`KeyPlanVerifier`]) over [`verify_detached`]; the result is a typestate value
 //! ([`VerifiedPlan`]) whose bytes are the bytes that were hashed. The signature binds bytes only, so the plan carries its own id as the
-//! first line (`plan-id: <32 hex digits>`): a validly signed plan of another install cannot be replayed under the id that was asked for.
+//! field `plan_id` (a TOML file whose first key is `format = "fs-install-plan/1"`): a validly signed plan of another install cannot be replayed under the id that was asked for.
 
 use std::io::{Read, Seek};
 use std::time::Duration;
@@ -16,6 +16,9 @@ use crate::{Limits, Refused, Role, TrustedKeys, verify_detached};
 
 /// The most bytes of a plan.
 pub const MAX_PLAN: u64 = 64 * 1024;
+
+/// The format key of a signed plan.
+pub const PLAN_FORMAT: &str = "fs-install-plan/1";
 
 /// The time for reading a plan (it is small: this only stops a read that never returns).
 const READ_TIME: Duration = Duration::from_secs(5);
@@ -37,7 +40,7 @@ impl VerifiedPlan {
         self.id
     }
 
-    /// The verified bytes of the plan, the first line `plan-id: ...` included.
+    /// The verified bytes of the plan, with its `format` and `plan_id` fields.
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
@@ -117,7 +120,7 @@ impl PlanVerifier for KeyPlanVerifier {
         if bytes.len() != length || again != digest {
             return Err(Refused::because(Reason::PlanChanged));
         }
-        if first_line(&bytes) != Some(format!("plan-id: {}", id.to_hex()).as_str()) {
+        if plan_id_of(&bytes).as_deref() != Some(id.to_hex().as_str()) {
             return Err(Refused::because(Reason::PlanId));
         }
         Ok(VerifiedPlan {
@@ -128,8 +131,17 @@ impl PlanVerifier for KeyPlanVerifier {
     }
 }
 
-/// The first line of the bytes, without its line end; `None` when it is not valid UTF-8 text or has no line end.
-fn first_line(bytes: &[u8]) -> Option<&str> {
-    let end = bytes.iter().position(|b| *b == b'\n')?;
-    std::str::from_utf8(&bytes[..end]).ok()
+/// The `plan_id` of the verified bytes: they must be TOML text whose first key is `format = "fs-install-plan/1"`; the id is the string
+/// field `plan_id`. The other fields are the plan's own (the helper reads them with its own typed struct from the same verified bytes).
+fn plan_id_of(bytes: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(bytes).ok()?;
+    let first = text
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty() && !line.starts_with('#'))?;
+    if first != format!("format = \"{PLAN_FORMAT}\"") {
+        return None;
+    }
+    let table: toml::Table = toml::from_str(text).ok()?;
+    table.get("plan_id")?.as_str().map(str::to_owned)
 }

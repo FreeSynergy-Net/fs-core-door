@@ -11,7 +11,38 @@ use fs_core_os::PathFloor;
 
 use crate::{AiSeats, SeatFile};
 
-const GOOD: &str = "# seats\nseat claude-strategy 1000 /usr/bin/fs-starter urn:uuid:00000000-0000-4000-8000-000000000001 workflow.list,workflow.run\n\nseat claude-reader 1000 /usr/bin/fs-starter urn:uuid:00000000-0000-4000-8000-000000000001 workflow.list\n";
+const V: &str = "urn:uuid:00000000-0000-4000-8000-000000000001";
+
+/// A file with the given `[[seat]]` tables.
+fn file_of(seats: &str) -> String {
+    format!("format = \"fs-seats/1\"\n{seats}")
+}
+
+fn seat(name: &str, uid: &str, image: &str, voucher: &str, words: &str) -> String {
+    format!(
+        "\n[[seat]]\nname = \"{name}\"\nuid = {uid}\nimage = \"{image}\"\nvoucher = \"{voucher}\"\nwords = [{words}]\n"
+    )
+}
+
+fn good() -> String {
+    file_of(&format!(
+        "{}{}",
+        seat(
+            "claude-strategy",
+            "1000",
+            "/usr/bin/fs-starter",
+            V,
+            "\"workflow.list\", \"workflow.run\""
+        ),
+        seat(
+            "claude-reader",
+            "1000",
+            "/usr/bin/fs-starter",
+            V,
+            "\"workflow.list\""
+        )
+    ))
+}
 
 fn name(text: &str) -> ParticipantName {
     ParticipantName::from_spelling(text).unwrap()
@@ -19,7 +50,7 @@ fn name(text: &str) -> ParticipantName {
 
 #[test]
 fn a_good_file_gives_the_seats_by_user_and_by_voucher() {
-    let file = SeatFile::parse(GOOD).unwrap();
+    let file = SeatFile::parse(&good()).unwrap();
     assert_eq!(file.len(), 2);
     let strategy = file.seat(1000, &name("claude-strategy")).unwrap().unwrap();
     assert_eq!(strategy.image_path, "/usr/bin/fs-starter");
@@ -30,69 +61,63 @@ fn a_good_file_gives_the_seats_by_user_and_by_voucher() {
     );
     assert!(file.seat(1000, &name("unknown")).unwrap().is_none());
     assert_eq!(file.vouched_by(&strategy.voucher).unwrap().len(), 2);
-    assert!(SeatFile::parse("# nothing\n").unwrap().is_empty());
+    assert!(SeatFile::parse(&file_of("")).unwrap().is_empty());
 }
 
 #[test]
 fn the_reading_is_strict_and_a_bad_row_refuses_the_whole_file() {
     let reason = |text: &str| SeatFile::parse(text).unwrap_err();
-    let row = |image: &str, voucher: &str, words: &str, name: &str, uid: &str| {
-        format!("seat {name} {uid} {image} {voucher} {words}")
+    let one = |image: &str, voucher: &str, words: &str, name: &str, uid: &str| {
+        file_of(&seat(name, uid, image, voucher, words))
     };
-    let v = "urn:uuid:00000000-0000-4000-8000-000000000001";
-    assert_eq!(reason("flavour a b").line, 1);
+    let w = "\"w.list\"";
+    // the format key must be the first key, with the expected value
+    assert_eq!(reason("name = \"x\"\n").line, 0);
+    assert_eq!(reason("format = \"fs-seats/2\"\n").line, 0);
+    assert_eq!(reason("[[seat]]\nformat = \"fs-seats/1\"\n").line, 0);
+    // an unknown field, a missing field, a wrong type: the whole file
+    assert_eq!(reason(&file_of("\nextra = 1\n")).line, 0);
+    assert_eq!(reason(&file_of("\n[[seat]]\nname = \"claude\"\n")).line, 0);
     assert_eq!(
-        reason("seat only three words").reason,
-        "an unknown kind of row or a wrong number of words"
+        reason(&one("/usr/bin/x", V, w, "claude", "\"root\"")).line,
+        0
     );
+    assert_eq!(reason(&one("/usr/bin/x", V, w, "claude", "-1")).line, 0);
+    // a bad value in a row names the row
+    assert_eq!(reason(&one("/usr/bin/x", V, w, "Bad Name", "1")).line, 1);
     assert_eq!(
-        reason(&row("/usr/bin/x", v, "w.list", "Bad Name", "1")).line,
-        1
-    );
-    assert_eq!(
-        reason(&row("/usr/bin/x", v, "w.list", "claude", "root")).reason,
-        "the user id is not a number"
-    );
-    assert_eq!(
-        reason(&row("usr/bin/x", v, "w.list", "claude", "1")).reason,
+        reason(&one("usr/bin/x", V, w, "claude", "1")).reason,
         "the program path is not an absolute canonical path"
     );
     assert_eq!(
-        reason(&row("/usr/../bin/x", v, "w.list", "claude", "1")).reason,
+        reason(&one("/usr/../bin/x", V, w, "claude", "1")).reason,
         "the program path is not an absolute canonical path"
     );
     assert_eq!(
-        reason(&row(
-            "/usr/bin/x",
-            "not a reference",
-            "w.list",
-            "claude",
-            "1"
-        ))
-        .line,
+        reason(&one("/usr/bin/x", "not a reference", w, "claude", "1")).line,
         1
     );
     assert_eq!(
-        reason(&row("/usr/bin/x", v, "w.list,", "claude", "1")).reason,
+        reason(&one("/usr/bin/x", V, "\"w.list\", \"\"", "claude", "1")).reason,
         "a granted word is empty or has a character outside a-z 0-9 . - _"
     );
     assert_eq!(
-        reason(&row("/usr/bin/x", v, "W.LIST", "claude", "1")).line,
+        reason(&one("/usr/bin/x", V, "\"W.LIST\"", "claude", "1")).line,
         1
     );
-    let twice = format!(
-        "{}\n{}",
-        row("/usr/bin/x", v, "w.list", "claude", "1"),
-        row("/usr/bin/y", v, "w.list", "claude", "1")
-    );
+    let twice = file_of(&format!(
+        "{}{}",
+        seat("claude", "1", "/usr/bin/x", V, w),
+        seat("claude", "1", "/usr/bin/y", V, w)
+    ));
     assert_eq!(reason(&twice).line, 2);
     // the same name for another user is a different seat
     assert!(
-        SeatFile::parse(&format!(
-            "{}\n{}",
-            row("/usr/bin/x", v, "w.list", "claude", "1"),
-            row("/usr/bin/x", v, "w.list", "claude", "2")
-        ))
+        SeatFile::parse(&file_of(&format!(
+            "{}{}",
+            seat("claude", "1", "/usr/bin/x", V, w),
+            seat("claude", "2", "/usr/bin/x", V, w)
+        )))
         .is_ok()
     );
 }
@@ -103,7 +128,7 @@ fn the_file_is_judged_by_handle_and_a_loose_or_linked_file_is_refused() {
     let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
     fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let path = dir.path().join("ai-seats");
-    fs::write(&path, GOOD).unwrap();
+    fs::write(&path, good()).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
     let read = SeatFile::load(&path, &PathFloor::Person).unwrap();
     assert_eq!(read.len(), 2);
@@ -123,7 +148,10 @@ fn the_file_is_judged_by_handle_and_a_loose_or_linked_file_is_refused() {
     // too long
     fs::write(
         &path,
-        "#".repeat(usize::try_from(crate::MAX_SEAT_FILE).unwrap() + 1),
+        format!(
+            "format = \"fs-seats/1\"\n#{}",
+            "#".repeat(usize::try_from(crate::MAX_SEAT_FILE).unwrap())
+        ),
     )
     .unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();

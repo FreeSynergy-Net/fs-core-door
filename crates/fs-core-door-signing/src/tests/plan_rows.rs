@@ -94,7 +94,7 @@ fn a_plan_over_the_bound_is_refused_before_anything_is_trusted() {
 }
 
 #[test]
-fn a_plan_that_names_the_id_only_after_its_first_line_is_refused_even_when_validly_signed() {
+fn a_plan_without_a_plan_id_is_refused_even_when_validly_signed() {
     assert_eq!(
         reason(verifier().verify(&id_ok(), file(LATE_PLAN), &hex_of(LATE_SIG), now())),
         Reason::PlanId

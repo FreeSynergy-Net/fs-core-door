@@ -19,13 +19,27 @@ fn image(path: &str) -> ImageId {
     }
 }
 
+fn file_of(rows: &str) -> String {
+    format!("format = \"fs-seat-records/1\"\n{rows}")
+}
+
+fn rec(fields: &str) -> String {
+    format!("\n[[record]]\n{fields}")
+}
+
 fn good() -> String {
-    format!(
-        "# the records of the installation\n\
-         record person 1000 /usr/bin/fs-starter {PERSON} - - - - yes\n\
-         record ai 1000 /usr/bin/fs-agent {AI} claude-reader - {PERSON} fs-workflow no\n\
-         record machine 0 /usr/libexec/fs-host urn:uuid:00000000-0000-4000-8000-000000000003 fs-workflow - {PERSON} - no\n"
-    )
+    file_of(&format!(
+        "{}{}{}",
+        rec(&format!(
+            "acting = \"person\"\nuid = 1000\nimage = \"/usr/bin/fs-starter\"\ncaller = \"{PERSON}\"\nperson_input = true\n"
+        )),
+        rec(&format!(
+            "acting = \"ai\"\nuid = 1000\nimage = \"/usr/bin/fs-agent\"\ncaller = \"{AI}\"\nseat = \"claude-reader\"\nprincipal = \"{PERSON}\"\naudiences = [\"fs-workflow\"]\n"
+        )),
+        rec(&format!(
+            "acting = \"machine\"\nuid = 0\nimage = \"/usr/libexec/fs-host\"\ncaller = \"urn:uuid:00000000-0000-4000-8000-000000000003\"\nseat = \"fs-workflow\"\nprincipal = \"{PERSON}\"\n"
+        ))
+    ))
 }
 
 fn refused_line(text: &str) -> usize {
@@ -72,21 +86,24 @@ fn a_good_file_gives_the_record_of_the_program_of_the_user_and_nothing_else() {
 
 #[test]
 fn the_rules_of_a_principal_hold_in_the_file() {
+    let r = |fields: String| refused_line(&file_of(&rec(&fields)));
     assert_eq!(
-        refused_line(&format!(
-            "record person 1000 /usr/bin/a {PERSON} - - {PERSON} - yes\n"
+        r(format!(
+            "acting = \"person\"\nuid = 1000\nimage = \"/usr/bin/a\"\ncaller = \"{PERSON}\"\nprincipal = \"{PERSON}\"\nperson_input = true\n"
         )),
         1,
         "a person has no principal"
     );
     assert_eq!(
-        refused_line(&format!("record ai 1000 /usr/bin/a {AI} s - - - no\n")),
+        r(format!(
+            "acting = \"ai\"\nuid = 1000\nimage = \"/usr/bin/a\"\ncaller = \"{AI}\"\nseat = \"s\"\n"
+        )),
         1,
         "an ai without a principal"
     );
     assert_eq!(
-        refused_line(&format!(
-            "record machine 0 /usr/bin/a {AI} s - {PERSON} - yes\n"
+        r(format!(
+            "acting = \"machine\"\nuid = 0\nimage = \"/usr/bin/a\"\ncaller = \"{AI}\"\nseat = \"s\"\nprincipal = \"{PERSON}\"\nperson_input = true\n"
         )),
         1,
         "only a person seat may take a person's input"
@@ -94,30 +111,54 @@ fn the_rules_of_a_principal_hold_in_the_file() {
 }
 
 #[test]
-fn a_run_an_unknown_acting_a_bad_path_and_a_double_row_refuse_the_whole_file() {
-    let run = format!("record run 1000 /usr/bin/a {AI} - - {PERSON} - no\n");
-    assert_eq!(refused_line(&run), 1);
-    let dots = format!("record ai 1000 /usr/../bin/a {AI} s - {PERSON} - no\n");
-    assert_eq!(refused_line(&dots), 1);
-    let relative = format!("record ai 1000 bin/a {AI} s - {PERSON} - no\n");
-    assert_eq!(refused_line(&relative), 1);
+fn the_reading_is_strict_and_refuses_the_whole_file() {
+    let ai = |image: &str, acting: &str| {
+        file_of(&rec(&format!(
+            "acting = \"{acting}\"\nuid = 1000\nimage = \"{image}\"\ncaller = \"{AI}\"\nseat = \"s\"\nprincipal = \"{PERSON}\"\n"
+        )))
+    };
+    assert_eq!(
+        refused_line(&ai("/usr/bin/a", "run")),
+        1,
+        "a run is never a record"
+    );
+    assert_eq!(refused_line(&ai("/usr/bin/a", "robot")), 1);
+    assert_eq!(refused_line(&ai("/usr/../bin/a", "ai")), 1);
+    assert_eq!(refused_line(&ai("bin/a", "ai")), 1);
+    // a double row, an unknown field, a missing field, a wrong type, a missing or late format key: the whole file or the row
     let twice = format!(
         "{}{}",
         good(),
-        "record person 1000 /usr/bin/fs-starter urn:uuid:00000000-0000-4000-8000-000000000009 - - - - yes\n"
+        rec(
+            "acting = \"person\"\nuid = 1000\nimage = \"/usr/bin/fs-starter\"\ncaller = \"urn:uuid:00000000-0000-4000-8000-000000000009\"\nperson_input = true\n"
+        )
     );
-    assert_eq!(refused_line(&twice), 5);
-    assert_eq!(refused_line("record ai 1000\n"), 1);
-    assert_eq!(refused_line("seat x\n"), 1);
+    assert_eq!(refused_line(&twice), 4);
+    assert_eq!(refused_line(&file_of(&rec("acting = \"ai\"\n"))), 0);
+    assert_eq!(refused_line(&file_of("\nextra = 1\n")), 0);
+    assert_eq!(
+        refused_line(&file_of(&rec(
+            "acting = \"ai\"\nuid = \"1000\"\nimage = \"/a\"\ncaller = \"x\"\n"
+        ))),
+        0
+    );
+    assert_eq!(
+        refused_line("[[record]]\nformat = \"fs-seat-records/1\"\n"),
+        0
+    );
+    assert_eq!(refused_line("format = \"fs-seat-records/2\"\n"), 0);
 }
 
 #[test]
 fn a_file_with_more_records_than_the_bound_is_refused() {
-    let mut text = String::new();
+    let mut text = file_of("");
     for n in 0..=MAX_RECORDS {
-        let _ = writeln!(
+        let _ = write!(
             text,
-            "record ai 1000 /usr/bin/p{n} {AI} s{n} - {PERSON} - no"
+            "{}",
+            rec(&format!(
+                "acting = \"ai\"\nuid = 1000\nimage = \"/usr/bin/p{n}\"\ncaller = \"{AI}\"\nseat = \"s{n}\"\nprincipal = \"{PERSON}\"\n"
+            ))
         );
     }
     assert_eq!(refused_line(&text), MAX_RECORDS + 1);

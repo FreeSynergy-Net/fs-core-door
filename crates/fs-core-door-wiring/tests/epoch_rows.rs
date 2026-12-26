@@ -62,7 +62,9 @@ fn image() -> ImageId {
 }
 
 fn row(seat: &str) -> String {
-    format!("record ai 1000 /usr/bin/fs-agent {AI} {seat} - {PERSON} - no\n")
+    format!(
+        "format = \"fs-seat-records/1\"\n\n[[record]]\nacting = \"ai\"\nuid = 1000\nimage = \"/usr/bin/fs-agent\"\ncaller = \"{AI}\"\nseat = \"{seat}\"\nprincipal = \"{PERSON}\"\n"
+    )
 }
 
 fn folder() -> tempfile::TempDir {
@@ -95,7 +97,7 @@ fn a_seat_taken_out_of_the_file_leaves_no_record_and_raises_the_epoch() {
     let path = dir.path().join("records");
     fs::write(&path, row("seat-one")).unwrap();
     let watch = RecordWatch::open(&path, PathFloor::Person, &raiser, &sink);
-    fs::write(&path, "# no seat left\n").unwrap();
+    fs::write(&path, "format = \"fs-seat-records/1\"\n").unwrap();
     assert_eq!(watch.reload().unwrap(), Reloaded::Changed);
     assert!(watch.record_of(1000, &image()).unwrap().is_none());
     assert_eq!(raiser.raised.load(Ordering::SeqCst), 1);
@@ -137,7 +139,7 @@ fn a_raiser_that_fails_closes_the_door_and_the_raise_is_retried_by_the_next_relo
     fs::write(&path, row("seat-one")).unwrap();
     let watch = RecordWatch::open(&path, PathFloor::Person, &raiser, &sink);
     *raiser.fail.lock().unwrap() = true;
-    fs::write(&path, "# the seat is taken away\n").unwrap();
+    fs::write(&path, "format = \"fs-seat-records/1\"\n").unwrap();
     assert!(watch.reload().is_err());
     assert!(sink.heard.lock().unwrap().is_empty());
     assert!(

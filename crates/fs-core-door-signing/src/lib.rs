@@ -34,14 +34,16 @@ mod plan;
 mod proof;
 mod refusal;
 mod role;
+mod trusted_toml;
 mod verify;
 
 #[cfg(test)]
 mod tests;
 
 pub use keys::{MAX_KEY_BYTES, MAX_KEY_FILE, MAX_LINES, TrustedKeys};
-pub use plan::{KeyPlanVerifier, MAX_PLAN, PlanVerifier, VerifiedPlan};
+pub use plan::{KeyPlanVerifier, MAX_PLAN, PLAN_FORMAT, PlanVerifier, VerifiedPlan};
 pub use proof::VerifiedFile;
 pub use refusal::{Reason, Refused};
 pub use role::Role;
+pub use trusted_toml::{TomlRefused, parse_toml, read_trusted_toml};
 pub use verify::{Limits, MAX_CONTENT, MAX_GRACE_SECS, MAX_SIGNATURE, SKEW_MS, verify_detached};

@@ -7,4 +7,5 @@ mod keyfile_rows;
 mod plan_rows;
 mod policy_rows;
 mod support;
+mod toml_rows;
 mod verify_rows;

@@ -25,6 +25,9 @@ fs-core-door-client = { version = "0.1.0", path = "../fs-core-door-client", regi
 fs-core-door-service = { version = "0.1.0", path = "../fs-core-door-service", registry = "freesynergy" }
 # The node of this build: its boot clock times the chain (never `Instant`, never the wall clock).
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
+# The one reader of the root-owned settings files (typed TOML, trusted path).
+fs-core-door-signing = { version = "0.1.0", path = "../fs-core-door-signing", registry = "freesynergy" }
+serde = { version = "1", features = ["derive"] }
 # The digest of a record file (a changed file raises the rights epoch).
 sha2 = "0.11"
 # `Ticks`: the stopwatch of the chain and the start time of a measured peer in the rows.
