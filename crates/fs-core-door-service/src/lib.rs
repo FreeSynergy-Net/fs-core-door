@@ -22,6 +22,6 @@ mod server;
 #[cfg(unix)]
 pub use key::{DoorKey, KeyError, is_ours};
 #[cfg(unix)]
-pub use minter::{Decider, Declined, MintError, MintRequest, Minter};
+pub use minter::{DEFAULT_RUN_LIMIT, Decider, Declined, MintError, MintRequest, Minter};
 #[cfg(unix)]
 pub use server::{Seated, Seats, serve_door};

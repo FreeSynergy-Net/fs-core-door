@@ -21,7 +21,7 @@ use fs_core_contract::canonical::{DOMAIN_TAG, decode, encode};
 use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
 use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Signed, SignedEpoch, epoch_bytes};
-use fs_core_value::{PartyKind, PersonRef, Reference};
+use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 
 use crate::DoorKey;
 
@@ -97,6 +97,10 @@ pub enum MintError {
     Unsignable,
 }
 
+/// How many runs the door keeps a record of at the same time, unless the settings say another number. A run past the bound gets no stamp
+/// (`runs-full`) until a parent ends; the bound is data, never a reason to forget a record early.
+pub const DEFAULT_RUN_LIMIT: usize = 4096;
+
 /// The signing side of the door.
 pub struct Minter {
     key: DoorKey,
@@ -105,6 +109,8 @@ pub struct Minter {
     epoch: AtomicU64,
     /// The door's own record of the runs it stamped: the run, its principal and when the record ends (the end of the parent stamp).
     runs: Mutex<HashMap<Reference, (Reference, Ticks)>>,
+    /// How many runs the record holds at most (data; the default is [`DEFAULT_RUN_LIMIT`]).
+    run_limit: usize,
 }
 
 impl Minter {
@@ -129,7 +135,15 @@ impl Minter {
             life,
             epoch: AtomicU64::new(epoch),
             runs: Mutex::new(HashMap::new()),
+            run_limit: DEFAULT_RUN_LIMIT,
         })
+    }
+
+    /// Another bound for the record of runs (data from the settings of the door).
+    #[must_use]
+    pub const fn with_run_limit(mut self, limit: usize) -> Self {
+        self.run_limit = limit;
+        self
     }
 
     /// The rights epoch now.
@@ -208,6 +222,21 @@ impl Minter {
         if parent_stamp.rights_epoch() < self.epoch() {
             return Err(no("parent-stale"));
         }
+        // The asker must be the host the parent was made for: a seated peer that merely holds someone's stamp cannot start a run
+        // as that person. The seat of the asker stays in the run stamp.
+        if ask
+            .seat
+            .as_ref()
+            .is_none_or(|seat| seat.as_str() != parent_stamp.audience().as_str())
+        {
+            return Err(no("parent-not-asker"));
+        }
+        // An AI or machine parent would lose its mark in a stamp that says only "run": refused, never laundered into a person's run.
+        if !matches!(parent_stamp.acting(), Acting::Person | Acting::Run) {
+            return Err(no("parent-acting"));
+        }
+        // The principal of a stamp is always a person (the client refuses any other shape), so the kind is `Person` by the rule of
+        // the stamp itself, not by a choice here.
         let principal = parent_stamp.principal().clone();
         let mut run_ask = ask.clone();
         run_ask.acting = Acting::Run;
@@ -217,21 +246,16 @@ impl Minter {
             kind: PartyKind::Person,
             frozen_copy: None,
         });
-        {
-            let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
-            runs.retain(|_, (_, ends)| *ends > now);
-            if runs
-                .get(&run_ask.caller)
-                .is_some_and(|(known, _)| *known != principal)
-            {
-                return Err(no("principal-conflict"));
-            }
-        }
         let signed = self.mint(&run_ask, decider)?;
-        self.runs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(run_ask.caller, (principal, parent_stamp.expiry()));
+        // Check and insert in ONE hold of the lock, after minting: two asks for the same run cannot both pass.
+        let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
+        runs.retain(|_, (_, ends)| *ends > now);
+        match runs.get(&run_ask.caller) {
+            Some((known, _)) if *known != principal => return Err(no("principal-conflict")),
+            None if runs.len() >= self.run_limit => return Err(no("runs-full")),
+            _ => {}
+        }
+        runs.insert(run_ask.caller, (principal, parent_stamp.expiry()));
         Ok(signed)
     }
 
