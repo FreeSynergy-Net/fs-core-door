@@ -177,7 +177,11 @@ impl Minter {
     /// [`MintError`]; nothing is signed on an error.
     pub fn mint(&self, ask: &MintRequest, decider: &dyn Decider) -> Result<Signed, MintError> {
         // A stamp that is not a run is its OWN origin (kind and seat); a request of acting `Run` has no origin of its own and
-        // is refused (the origin is never a run): runs are made only by `mint_run`, which copies the origin of the verified parent.
+        // is refused HERE, before the decider sees it (the origin is never a run): runs are made only by `mint_run`, which copies the
+        // origin of the verified parent.
+        if ask.acting == Acting::Run {
+            return Err(MintError::Declined(Declined("run-needs-parent")));
+        }
         self.mint_with_origin(ask, (ask.acting, ask.seat.clone()), decider)
     }
 

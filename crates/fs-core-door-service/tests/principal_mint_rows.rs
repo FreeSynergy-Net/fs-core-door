@@ -1,6 +1,6 @@
 //! Rows of the principal of a minted stamp: it comes from the door's own records, never from the ask. A person acting alone is its
 //! own principal, a delegated stamp's principal is the person acted for, and an AI, machine or run without a record, or with a
-//! record that is not a person, gets NO stamp (never a guessed person).
+//! record that is not a person, gets NO stamp (never a guessed person); a run is never made by `mint`.
 
 #![cfg(unix)]
 
@@ -111,8 +111,8 @@ fn an_ai_takes_the_principal_from_the_record_of_the_door() {
 }
 
 #[test]
-fn an_ai_machine_or_run_without_a_record_gets_no_stamp() {
-    for acting in [Acting::Ai, Acting::Machine, Acting::Run] {
+fn an_ai_or_machine_without_a_record_gets_no_stamp() {
+    for acting in [Acting::Ai, Acting::Machine] {
         let request = MintRequest { acting, ..ai(None) };
         assert_eq!(
             minted(&request).unwrap_err(),
@@ -138,4 +138,17 @@ fn a_record_that_is_not_a_person_is_refused() {
             MintError::Declined(Declined("principal-not-person"))
         );
     }
+}
+
+#[test]
+fn a_run_is_never_minted_by_mint_even_with_a_valid_record() {
+    // a record naming a person is NOT enough: a run has no origin of its own and exists only through `mint_run` with a verified parent
+    let request = MintRequest {
+        acting: Acting::Run,
+        ..ai(Some(record("person:c", PartyKind::Person)))
+    };
+    assert_eq!(
+        minted(&request).unwrap_err(),
+        MintError::Declined(Declined("run-needs-parent"))
+    );
 }
