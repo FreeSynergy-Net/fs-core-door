@@ -63,6 +63,7 @@ pub fn ask() -> MintRequest {
         delegated: None,
         audience: HostName::parse("host-x").unwrap(),
         home: None,
+        principal: None,
         peer: peer(),
         connection: ConnectionId::from_bytes([9; 16]),
     }

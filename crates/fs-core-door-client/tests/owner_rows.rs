@@ -27,7 +27,10 @@ fn the_owner_acting_as_a_person_passes() {
 
 #[test]
 fn another_person_is_refused() {
-    let other = verified(|p| p.caller = Reference::parse("person:b").unwrap());
+    let other = verified(|p| {
+        p.caller = Reference::parse("person:b").unwrap();
+        p.principal = Reference::parse("person:b").unwrap();
+    });
     assert_eq!(
         reason(OwnerRule::new(owner()).check(&other)),
         Reason::NotOwner
@@ -37,7 +40,10 @@ fn another_person_is_refused() {
 #[test]
 fn the_owner_as_an_ai_a_machine_or_a_run_is_refused() {
     for acting in [Acting::Ai, Acting::Machine, Acting::Run] {
-        let call = verified(|p| p.acting = acting);
+        let call = verified(|p| {
+            p.acting = acting;
+            p.principal = Reference::parse("person:z").unwrap();
+        });
         assert_eq!(
             reason(OwnerRule::new(owner()).check(&call)),
             Reason::NotOwner,
@@ -48,15 +54,21 @@ fn the_owner_as_an_ai_a_machine_or_a_run_is_refused() {
 
 #[test]
 fn a_stamp_that_acts_for_someone_else_is_refused_even_for_the_owner() {
-    let call = verified(|p| p.delegated = Some(Reference::parse("person:b").unwrap()));
+    let call = verified(|p| {
+        p.acting = Acting::Ai;
+        p.delegated = Some(Reference::parse("person:b").unwrap());
+        p.principal = Reference::parse("person:b").unwrap();
+    });
     assert_eq!(
         reason(OwnerRule::new(owner()).check(&call)),
         Reason::NotOwner
     );
     // And the other way round: a stamp of someone else that names the owner as the subject is not the owner either.
     let call = verified(|p| {
+        p.acting = Acting::Ai;
         p.caller = Reference::parse("person:b").unwrap();
         p.delegated = Some(owner());
+        p.principal = owner();
     });
     assert_eq!(
         reason(OwnerRule::new(owner()).check(&call)),
@@ -66,7 +78,10 @@ fn a_stamp_that_acts_for_someone_else_is_refused_even_for_the_owner() {
 
 #[test]
 fn the_refusal_text_is_the_same_as_every_other_refusal() {
-    let other = verified(|p| p.caller = Reference::parse("person:b").unwrap());
+    let other = verified(|p| {
+        p.caller = Reference::parse("person:b").unwrap();
+        p.principal = Reference::parse("person:b").unwrap();
+    });
     let refused = OwnerRule::new(owner()).check(&other).unwrap_err();
     assert_eq!(
         (refused.to_string(), format!("{refused:?}")),

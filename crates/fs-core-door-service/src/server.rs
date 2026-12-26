@@ -13,7 +13,7 @@ use fs_core_contract::PeerFacts;
 use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
 use fs_core_value::CheckedName as _;
-use fs_core_value::Reference;
+use fs_core_value::{PersonRef, Reference};
 
 use crate::{Decider, MintRequest, Minter};
 
@@ -28,6 +28,9 @@ pub struct Seated {
     pub seat: Option<ParticipantName>,
     /// Its home.
     pub home: Option<Reference>,
+    /// The person this actor answers to, from the door's own record of the seat or session (who gave the command or is
+    /// accountable); `None` when the door has no such record. A person acting alone needs none.
+    pub principal: Option<PersonRef>,
 }
 
 /// Which seat a measured process holds. A process the door does not know has none: it gets no stamp.
@@ -147,6 +150,7 @@ impl<S: Seats, D: Decider> Handler<Asker> for DoorHandler<'_, S, D> {
             delegated: ask.delegated,
             audience: ask.audience,
             home: seated.home,
+            principal: seated.principal,
             peer: asker.0.peer,
             connection: ask.connection,
         };

@@ -20,7 +20,7 @@ use fs_core_contract::canonical::{DOMAIN_TAG, encode};
 use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
 use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Signed, SignedEpoch, epoch_bytes};
-use fs_core_value::Reference;
+use fs_core_value::{PartyKind, PersonRef, Reference};
 
 use crate::DoorKey;
 
@@ -39,10 +39,34 @@ pub struct MintRequest {
     pub audience: HostName,
     /// The home of the actor.
     pub home: Option<Reference>,
+    /// The person the actor answers to, from the door's own record (never from the body of the ask).
+    pub principal: Option<PersonRef>,
     /// The peer facts the HOST measured on the socket.
     pub peer: PeerFacts,
     /// The id the host made for the connection.
     pub connection: ConnectionId,
+}
+
+/// The principal of the stamp, always from the door's own records and never from the body of the ask: a person acting alone is its
+/// own principal; an AI, a machine or a run has the person its seat or session record names, and without a record, or with one that is not a
+/// person, it gets no stamp (never a guess); an ask that names another person to act for than the record is refused.
+fn principal_of(ask: &MintRequest) -> Result<Reference, Declined> {
+    if ask.acting == Acting::Person {
+        return match &ask.delegated {
+            Some(other) if *other != ask.caller => Err(Declined("principal-conflict")),
+            _ => Ok(ask.caller.clone()),
+        };
+    }
+    let person = match &ask.principal {
+        Some(record) if record.kind == PartyKind::Person => &record.id,
+        Some(_) => return Err(Declined("principal-not-person")),
+        None => return Err(Declined("principal-missing")),
+    };
+    // The record decides: an ask that names another person to act for is a conflict, never believed.
+    match &ask.delegated {
+        Some(other) if other != person => Err(Declined("principal-conflict")),
+        _ => Ok(person.clone()),
+    }
 }
 
 /// The decision said no. The code is for the door's own audit; the asker is told nothing.
@@ -119,6 +143,7 @@ impl Minter {
         // decider runs raises the epoch, so a stamp made on the old decision is already older than the epoch clients hear.
         let epoch = self.epoch();
         decider.decide(ask, epoch).map_err(MintError::Declined)?;
+        let principal = principal_of(ask).map_err(MintError::Declined)?;
         let (boot, now) = self.counter()?;
         let mut nonce = vec![0_u8; 16];
         rustix::rand::getrandom(&mut nonce, rustix::rand::GetRandomFlags::empty())
@@ -128,6 +153,7 @@ impl Minter {
             acting: ask.acting,
             seat: ask.seat.clone(),
             delegated: ask.delegated.clone(),
+            principal,
             audience: ask.audience.clone(),
             home: ask.home.clone(),
             peer: ask.peer,

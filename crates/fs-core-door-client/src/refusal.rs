@@ -28,6 +28,8 @@ pub enum Reason {
     Expired,
     /// The stamp lives longer than the ceiling in code.
     TooLong,
+    /// The principal does not fit the rules: a person acting alone must be its own principal, and a delegated stamp's principal must be the person acted for.
+    Principal,
     /// The stamp was made under an older rights epoch than the one this client knows.
     Epoch,
     /// A write was asked while this client may not write (no fresh signed epoch event).

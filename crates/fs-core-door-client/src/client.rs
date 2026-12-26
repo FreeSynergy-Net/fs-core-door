@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use fs_core_connector::{Checker, ConnectionFacts, Signed};
-use fs_core_contract::Stamp;
 use fs_core_contract::StampParts;
 use fs_core_contract::canonical::{DOMAIN_TAG, decode};
-use fs_core_value::CheckedName;
+use fs_core_contract::{Acting, Stamp};
+use fs_core_value::{CheckedName, Reference};
 
 use crate::epoch::{self, EPOCH_DOMAIN_TAG, EpochView, SignedEpoch};
 use crate::{Reason, Refused};
@@ -38,6 +38,13 @@ impl Verified {
     #[must_use]
     pub const fn stamp(&self) -> &Stamp {
         &self.stamp
+    }
+
+    /// The principal: the person who gave the order or is accountable for it. This is what a host stores with every change,
+    /// next to the actor of [`Verified::stamp`].
+    #[must_use]
+    pub const fn principal(&self) -> &Reference {
+        self.stamp.principal()
     }
 
     /// The one way to a write: a [`WriteGrant`] while this client may write, otherwise the one refusal. A write word asks for the grant,
@@ -185,6 +192,9 @@ impl DoorClient {
         {
             return Err(no(Reason::TooLong));
         }
+        if !principal_fits(&decoded) {
+            return Err(no(Reason::Principal));
+        }
         let view = *self.epoch.lock().unwrap_or_else(PoisonError::into_inner);
         if view.is_some_and(|v| decoded.rights_epoch() < v.epoch) {
             return Err(no(Reason::Epoch));
@@ -198,6 +208,18 @@ impl DoorClient {
             writes: fresh,
         })
     }
+}
+
+/// The rules of the principal, fail closed: a person acting alone is its own principal, any other actor is never its own, and a
+/// delegated stamp's principal is the person it acts for.
+fn principal_fits(stamp: &Stamp) -> bool {
+    // A person is its own principal; any other actor (an AI, a machine, a run) is never its own: its principal is a person.
+    if (stamp.acting() == Acting::Person) != (stamp.principal() == stamp.caller()) {
+        return false;
+    }
+    stamp
+        .delegated()
+        .is_none_or(|person| person == stamp.principal())
 }
 
 impl Checker for DoorClient {
