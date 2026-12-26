@@ -5,8 +5,8 @@ mod support;
 
 use fs_core_contract::Acting;
 use fs_core_door_client::{ConnectionFacts, DoorClient};
-use fs_core_door_service::{DoorKey, Minter};
-use fs_core_value::{PartyKind, PersonRef};
+use fs_core_door_service::{DoorKey, MintRequest, Minter};
+use fs_core_value::{CheckedName as _, PartyKind, PersonRef};
 use support::{
     Counter, RUN, Yes, declined, minter, parent_of, peer, private_dir, reference, run_ask, seat,
 };
@@ -225,4 +225,44 @@ fn an_asker_that_is_not_a_host_gets_no_run_stamp_and_a_limit_of_zero_is_one() {
         declined("asker-not-host")
     );
     minter.mint_run(&run_ask(RUN), &parent, &Yes).unwrap();
+}
+
+#[test]
+fn a_run_reference_that_is_no_uuid_reference_gets_no_stamp() {
+    let (counter, dir) = (Counter::at(200), private_dir());
+    let minter = minter(&counter, &dir);
+    let parent = parent_of(&minter, "person:a");
+    assert_eq!(
+        minter
+            .mint_run(&run_ask("person:b"), &parent, &Yes)
+            .unwrap_err(),
+        declined("run-shape")
+    );
+}
+
+#[test]
+fn a_run_held_by_one_seat_cannot_be_taken_by_another_seat() {
+    let (counter, dir) = (Counter::at(200), private_dir());
+    let minter = minter(&counter, &dir);
+    let parent = parent_of(&minter, "person:a");
+    minter.mint_run(&run_ask(RUN), &parent, &Yes).unwrap();
+    // another host asks for the same run id: it must be the audience of the parent, so it gets a parent of its own audience
+    let host_y = fs_core_contract::names::HostName::parse("host-y").unwrap();
+    let other = minter
+        .mint(
+            &MintRequest {
+                caller: reference("person:a"),
+                audience: host_y.clone(),
+                ..support::ask()
+            },
+            &Yes,
+        )
+        .unwrap();
+    let mut other_seat = run_ask(RUN);
+    other_seat.seat = Some(seat("host-y"));
+    other_seat.audience = host_y;
+    assert_eq!(
+        minter.mint_run(&other_seat, &other, &Yes).unwrap_err(),
+        declined("run-taken")
+    );
 }

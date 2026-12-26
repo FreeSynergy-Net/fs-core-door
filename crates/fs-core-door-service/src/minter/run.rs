@@ -78,11 +78,18 @@ impl Minter {
             parent_stamp.origin_acting(),
             parent_stamp.origin_seat().cloned(),
         );
+        // The reference of a run is a `urn:uuid:` reference minted by the host's run log (never a person or any other shape). The shape
+        // alone does not make it a run: that comes from the asker's seat (a host) and the acting `Run` of the stamp.
+        if !ask.caller.canonical().starts_with("urn:uuid:") {
+            return Err(no("run-shape"));
+        }
+        let seat = ask.seat.clone().ok_or_else(|| no("parent-not-asker"))?;
         let signed = self.mint_with_origin(&run_ask, origin.clone(), decider)?;
         // Check and insert in ONE hold of the lock, after minting: two asks for the same run cannot both pass.
         let mut runs = self.runs.lock().unwrap_or_else(PoisonError::into_inner);
         runs.retain(|_, record| record.ends > now);
         match runs.get(&run_ask.caller) {
+            Some(known) if Some(&known.seat) != ask.seat.as_ref() => return Err(no("run-taken")),
             Some(known) if known.principal != principal => return Err(no("principal-conflict")),
             Some(known) if known.origin != origin => return Err(no("origin-conflict")),
             None if runs.len() >= self.run_limit => return Err(no("runs-full")),
@@ -92,6 +99,7 @@ impl Minter {
         runs.insert(
             run_ask.caller,
             RunRecord {
+                seat,
                 principal,
                 origin,
                 ends: parent_stamp.expiry(),

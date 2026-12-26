@@ -105,6 +105,8 @@ pub const DEFAULT_RUN_LIMIT: usize = 4096;
 /// What the door keeps of a run it stamped: its principal and its origin (kind and seat of the first actor), bound for the life of the
 /// parent stamp. A later ask for the same run with another principal or another origin is a conflict.
 pub(crate) struct RunRecord {
+    /// The seat of the host that asked for the run: another seat cannot take the run over.
+    pub(crate) seat: ParticipantName,
     pub(crate) principal: Reference,
     pub(crate) origin: (Acting, Option<ParticipantName>),
     pub(crate) ends: Ticks,
