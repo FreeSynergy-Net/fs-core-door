@@ -5,8 +5,9 @@
 use fs_core_contract::PeerFacts;
 
 /// The program of a process: the canonical path of the installed file and the device and inode that were judged when it was
-/// measured. The path is the identity of the seat record; the device and inode only detect a swap during the check.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+/// measured. The path is the identity of the seat record: two images are EQUAL when their canonical paths are, so an updated
+/// file (same path, new inode) keeps its seat. The device and inode only detect a swap during the measurement.
+#[derive(Clone, Debug)]
 pub struct ImageId {
     /// The canonical path of the installed file.
     pub path: String,
@@ -14,6 +15,20 @@ pub struct ImageId {
     pub device: u64,
     /// The inode of the judged file.
     pub inode: u64,
+}
+
+impl PartialEq for ImageId {
+    fn eq(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+}
+
+impl Eq for ImageId {}
+
+impl std::hash::Hash for ImageId {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.path.hash(state);
+    }
 }
 
 /// What the door measured of a process' program. The real measurement (pidfd, `/proc/<pid>/exe`, the trusted-path check, the

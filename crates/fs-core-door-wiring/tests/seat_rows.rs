@@ -206,3 +206,27 @@ fn a_record_of_another_user_or_another_image_is_not_believed_even_when_the_store
     let other_image = SeatBook::new(Careless(rec), FixedImage(Some(image("/usr/bin/other"))));
     assert!(other_image.seat_of(&peer()).is_none());
 }
+
+#[test]
+fn an_updated_program_with_the_same_path_and_a_new_inode_keeps_its_seat_and_another_path_does_not()
+{
+    let rec = record("/usr/bin/compositor", Acting::Person, None);
+    let updated = ImageId {
+        inode: 99,
+        ..rec.image.clone()
+    };
+    assert!(
+        book(with(rec.clone(), true), Some(updated))
+            .seat_of(&peer())
+            .is_some()
+    );
+    let moved = ImageId {
+        path: "/usr/bin/copy".to_owned(),
+        ..rec.image.clone()
+    };
+    assert!(
+        book(with(rec, true), Some(moved))
+            .seat_of(&peer())
+            .is_none()
+    );
+}

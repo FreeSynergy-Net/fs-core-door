@@ -131,6 +131,8 @@ fn person(id: &fs_core_value::Reference) -> PersonRef {
 }
 
 impl Decider for ChainDecider {
+    /// The rights epoch is not read here: the stamp the minter makes carries it, and a client refuses a stamp older than the epoch it heard, so
+    /// revocation travels with the stamp, not with this decision.
     fn decide(&self, ask: &MintRequest, origin: Acting, _epoch: u64) -> Result<(), Declined> {
         // 1. The audience: the seat record names the hosts the seat may ask a stamp for; anything else is refused before the guard.
         let image = self
