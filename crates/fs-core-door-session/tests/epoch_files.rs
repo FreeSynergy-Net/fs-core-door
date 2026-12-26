@@ -132,3 +132,40 @@ fn a_file_that_cannot_be_looked_at_is_a_failure_and_never_a_lower_epoch() {
     assert!(store.read(&claude).is_err());
     assert!(store.write(&claude, 3).is_err());
 }
+
+#[test]
+fn a_file_that_disappears_is_a_failure_and_never_a_lower_epoch() {
+    let dir = folder();
+    let node = fs_core_os::this_node();
+    let private = node
+        .private_folder()
+        .open_private(dir.path())
+        .expect("private folder");
+    let store = KeyFileEpochs::new(node, &private);
+    let claude = seat("claude-strategy");
+    for n in 1..=5 {
+        store.write(&claude, n).unwrap();
+    }
+    assert_eq!(store.read(&claude), Ok(5));
+    // the newest file is deleted behind the door's back: reading 4 would let a session of epoch 4 pass again
+    fs::remove_file(dir.path().join("epoch.claude-strategy.5")).unwrap();
+    assert!(store.read(&claude).is_err());
+    assert!(
+        store.write(&claude, 5).is_err(),
+        "it cannot be written again either"
+    );
+    fs::write(dir.path().join("epoch.claude-strategy.5"), b"1").unwrap();
+    fs::set_permissions(
+        dir.path().join("epoch.claude-strategy.5"),
+        fs::Permissions::from_mode(0o600),
+    )
+    .unwrap();
+    assert_eq!(
+        store.read(&claude),
+        Ok(5),
+        "put back, it reads the same number"
+    );
+    // a file in the middle that disappears breaks the run: the search can only end lower, which is refused
+    fs::remove_file(dir.path().join("epoch.claude-strategy.2")).unwrap();
+    assert!(store.read(&claude).is_err());
+}
