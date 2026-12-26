@@ -10,7 +10,7 @@
 //!
 //! Named limit: a thread cannot be killed from outside. A stuck worker keeps its stack until its operator returns; the bound on stuck
 //! workers is the bound on that cost. An operator that never returns keeps a slot for the life of the process: the door's wiring must
-//! restart the host of such a module (card).
+//! restart the host of such a module when [`Deadline::host_restart_due`] says so.
 
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
@@ -88,6 +88,14 @@ impl Deadline {
     #[must_use]
     pub fn stuck(&self) -> usize {
         self.stuck.load(Ordering::SeqCst)
+    }
+
+    /// Whether the host of the stuck module must be restarted: any worker past its deadline holds a slot of the shared bound, and a
+    /// hanging module that keeps its slots would fill the bound and block every other module. The guard only says it (a thread cannot
+    /// be killed); the door's wiring calls this after each step, restarts the host and the slots return when the old workers end.
+    #[must_use]
+    pub fn host_restart_due(&self) -> bool {
+        self.stuck() > 0
     }
 
     /// How many workers live now (in flight or stuck): never more than the bound.
