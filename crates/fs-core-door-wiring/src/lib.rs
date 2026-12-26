@@ -22,6 +22,8 @@ mod book;
 mod decider;
 mod floor;
 mod image;
+#[cfg(unix)]
+mod peer_images;
 mod record;
 mod rights;
 
@@ -31,5 +33,7 @@ pub use book::SeatBook;
 pub use decider::{BootWatch, ChainDecider};
 pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
+#[cfg(unix)]
+pub use peer_images::NodePeerImages;
 pub use record::{RecordsError, SeatRecord, SeatRecords};
 pub use rights::{MintFacts, RightsSource};
