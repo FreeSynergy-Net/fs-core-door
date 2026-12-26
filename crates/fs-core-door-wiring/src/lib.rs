@@ -25,6 +25,8 @@ mod image;
 #[cfg(unix)]
 mod peer_images;
 mod record;
+#[cfg(unix)]
+mod record_file;
 mod rights;
 
 #[cfg(unix)]
@@ -36,4 +38,6 @@ pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
 pub use peer_images::NodePeerImages;
 pub use record::{RecordsError, SeatRecord, SeatRecords};
+#[cfg(unix)]
+pub use record_file::{MAX_RECORD_FILE, MAX_RECORDS, RecordFile, RecordFileRefused};
 pub use rights::{MintFacts, RightsSource};
