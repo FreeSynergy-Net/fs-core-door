@@ -14,7 +14,7 @@ use fs_core_value::{CheckedName, Reference};
 
 use crate::epoch::{self, EPOCH_DOMAIN_TAG, EpochView, SignedEpoch};
 use crate::{Reason, Refused};
-use fs_core_contract::TicksSource;
+use fs_core_time::TicksSource;
 
 /// S5: the longest a stamp may live, in code (15 minutes). The default life is data in the door; this is only the ceiling.
 pub const LIFE_CEILING: Duration = Duration::from_mins(15);
@@ -115,7 +115,7 @@ impl DoorClient {
             .verify_strict(&message, &Signature::from_bytes(&event.signature))
             .map_err(|_| no(Reason::Signature))?;
         let (boot, epoch, issued) = epoch::read(&event.bytes)?;
-        let (Some(own), Some(now)) = (self.ticks.boot(), self.ticks.now()) else {
+        let Some((own, now)) = self.ticks.read() else {
             return Err(no(Reason::Boot));
         };
         if boot != own {
@@ -172,7 +172,7 @@ impl DoorClient {
         if *decoded.peer() != facts.peer {
             return Err(no(Reason::Peer));
         }
-        let (Some(boot), Some(now)) = (self.ticks.boot(), self.ticks.now()) else {
+        let Some((boot, now)) = self.ticks.read() else {
             return Err(no(Reason::Boot));
         };
         if *decoded.boot() != boot {

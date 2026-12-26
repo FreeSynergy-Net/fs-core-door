@@ -13,6 +13,8 @@ publish = ["freesynergy"]
 workspace = true
 
 [dependencies]
+# `BootId`, `Ticks` and the `TicksSource` port (one read gives the boot id and the ticks together).
+fs-core-time = { version = "0.1.0", registry = "freesynergy" }
 fs-core-value = { version = "0.1.0", registry = "freesynergy" }
 # `encode`: the canonical stamp bytes, signed here and checked by every door client.
 fs-core-contract = { version = "0.1.0", registry = "freesynergy" }

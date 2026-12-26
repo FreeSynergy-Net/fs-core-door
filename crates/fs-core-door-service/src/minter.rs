@@ -15,12 +15,11 @@ use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
 use fs_core_contract::Stamp;
 use fs_core_contract::StampParts;
-use fs_core_contract::Ticks;
-use fs_core_contract::TicksSource;
 use fs_core_contract::canonical::{DOMAIN_TAG, encode};
 use fs_core_contract::names::HostName;
 use fs_core_contract::names::ParticipantName;
 use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Signed, SignedEpoch, epoch_bytes};
+use fs_core_time::{Ticks, TicksSource};
 use fs_core_value::{PartyKind, PersonRef, Reference};
 
 use crate::DoorKey;
@@ -216,8 +215,8 @@ impl Minter {
         })
     }
 
-    fn counter(&self) -> Result<(fs_core_contract::BootId, Ticks), MintError> {
-        let (Some(boot), Some(now)) = (self.ticks.boot(), self.ticks.now()) else {
+    fn counter(&self) -> Result<(fs_core_time::BootId, Ticks), MintError> {
+        let Some((boot, now)) = self.ticks.read() else {
             return Err(MintError::NoCounter);
         };
         // Whole milliseconds: the canonical form has no finer unit.

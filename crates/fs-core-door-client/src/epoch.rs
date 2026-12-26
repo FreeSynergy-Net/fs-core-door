@@ -5,8 +5,7 @@
 //! time (boot milliseconds) as eight big-endian bytes each. A client believes an event only after it verified the signature, the
 //! boot and the freshness, exactly like a stamp.
 
-use fs_core_contract::BootId;
-use fs_core_contract::Ticks;
+use fs_core_time::{BootId, Ticks};
 
 use crate::{Reason, Refused};
 
@@ -39,7 +38,6 @@ pub struct SignedEpoch {
 /// `None` when the issue time is not whole milliseconds that fit 64 bits.
 #[must_use]
 pub fn epoch_bytes(boot: &BootId, epoch: u64, issued: Ticks) -> Option<Vec<u8>> {
-    use fs_core_value::CheckedName;
     let text = boot.as_str().as_bytes();
     let elapsed = issued.elapsed();
     if !elapsed.subsec_nanos().is_multiple_of(1_000_000) {
@@ -56,7 +54,6 @@ pub fn epoch_bytes(boot: &BootId, epoch: u64, issued: Ticks) -> Option<Vec<u8>> 
 
 /// Reads the canonical bytes strictly: another version, a bad boot id, a short or a long buffer is refused.
 pub(crate) fn read(bytes: &[u8]) -> Result<(BootId, u64, Ticks), Refused> {
-    use fs_core_value::CheckedName;
     let no = || Refused::because(Reason::Unreadable);
     let (version, rest) = bytes.split_first().ok_or_else(no)?;
     if *version != VERSION {

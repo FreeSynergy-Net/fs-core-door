@@ -3,9 +3,8 @@
 mod support;
 
 use ed25519_dalek::{Signer, SigningKey};
-use fs_core_contract::BootId;
 use fs_core_door_client::{EPOCH_DOMAIN_TAG, LIFE_CEILING, Reason, SignedEpoch, epoch_bytes};
-use fs_core_value::CheckedName;
+use fs_core_time::BootId;
 use support::{Counter, client, facts, key, ms, parts, reason, sign};
 
 fn event(with: &SigningKey, boot: &str, epoch: u64, issued_secs: u64) -> SignedEpoch {

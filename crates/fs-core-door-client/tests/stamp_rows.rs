@@ -4,13 +4,13 @@
 mod support;
 
 use ed25519_dalek::{Signer, SigningKey};
-use fs_core_contract::BootId;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
 use fs_core_contract::Stamp;
 use fs_core_contract::canonical::{DOMAIN_TAG, encode};
 use fs_core_contract::names::HostName;
 use fs_core_door_client::{ConnectionFacts, LIFE_CEILING, Reason, Signed};
+use fs_core_time::BootId;
 use fs_core_value::CheckedName;
 use support::{Counter, client, facts, key, ms, parts, peer, reason, sign};
 

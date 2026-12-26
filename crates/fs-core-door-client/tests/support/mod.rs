@@ -7,16 +7,14 @@ use std::time::Duration;
 
 use ed25519_dalek::{Signer, SigningKey};
 use fs_core_contract::Acting;
-use fs_core_contract::BootId;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
 use fs_core_contract::Stamp;
 use fs_core_contract::StampParts;
-use fs_core_contract::Ticks;
-use fs_core_contract::TicksSource;
 use fs_core_contract::canonical::{DOMAIN_TAG, encode};
 use fs_core_contract::names::HostName;
 use fs_core_door_client::{ConnectionFacts, DoorClient, Refused, Signed};
+use fs_core_time::{BootId, Ticks, TicksSource};
 use fs_core_value::CheckedName;
 use fs_core_value::Reference;
 
@@ -39,11 +37,9 @@ impl Counter {
 }
 
 impl TicksSource for Counter {
-    fn boot(&self) -> Option<BootId> {
-        self.0.lock().unwrap().0.clone()
-    }
-    fn now(&self) -> Option<Ticks> {
-        self.0.lock().unwrap().1
+    fn read(&self) -> Option<(BootId, Ticks)> {
+        let state = self.0.lock().unwrap();
+        Some((state.0.clone()?, state.1?))
     }
 }
 

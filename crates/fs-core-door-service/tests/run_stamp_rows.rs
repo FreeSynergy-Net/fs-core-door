@@ -183,13 +183,10 @@ fn a_parent_not_yet_issued_on_this_counter_gives_no_stamp() {
 /// The same counter and key, but another boot: a parent of the earlier boot is no use after a restart.
 struct OtherBoot(std::sync::Arc<Counter>);
 
-impl fs_core_contract::TicksSource for OtherBoot {
-    fn boot(&self) -> Option<fs_core_contract::BootId> {
-        use fs_core_value::CheckedName as _;
-        fs_core_contract::BootId::parse("boot-2").ok()
-    }
-    fn now(&self) -> Option<fs_core_contract::Ticks> {
-        self.0.now()
+impl fs_core_time::TicksSource for OtherBoot {
+    fn read(&self) -> Option<(fs_core_time::BootId, fs_core_time::Ticks)> {
+        let (_, ticks) = self.0.read()?;
+        Some((fs_core_time::BootId::parse("boot-2").ok()?, ticks))
     }
 }
 

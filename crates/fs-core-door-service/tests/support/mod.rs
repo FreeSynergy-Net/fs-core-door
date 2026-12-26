@@ -7,13 +7,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fs_core_contract::Acting;
-use fs_core_contract::BootId;
 use fs_core_contract::ConnectionId;
 use fs_core_contract::PeerFacts;
-use fs_core_contract::Ticks;
-use fs_core_contract::TicksSource;
 use fs_core_contract::names::HostName;
 use fs_core_door_service::{Decider, Declined, DoorKey, MintRequest, Minter};
+use fs_core_time::{BootId, Ticks, TicksSource};
 use fs_core_value::CheckedName;
 use fs_core_value::Reference;
 
@@ -29,11 +27,8 @@ impl Counter {
 }
 
 impl TicksSource for Counter {
-    fn boot(&self) -> Option<BootId> {
-        BootId::parse("boot-1").ok()
-    }
-    fn now(&self) -> Option<Ticks> {
-        *self.0.lock().unwrap()
+    fn read(&self) -> Option<(BootId, Ticks)> {
+        Some((BootId::parse("boot-1").ok()?, (*self.0.lock().unwrap())?))
     }
 }
 

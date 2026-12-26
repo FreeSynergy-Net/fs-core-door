@@ -6,7 +6,7 @@
 //! * [`DoorClient::hear_epoch`]: a rights change raises one epoch and the door announces it with a signed [`SignedEpoch`]; a stamp made
 //!   under an older epoch is not used, and a client that heard nothing for longer than the ceiling refuses writes.
 //! * [`Refused`]: every failure is the same refusal; the [`Reason`] goes only into the host's own audit line.
-//! * [`TicksSource`] (from `fs-kernel-types`, implemented by `fs-core-os`): the boot-time counter the deadlines run on; never wall time.
+//! * [`TicksSource`] (from `fs-core-time`, implemented by `fs-core-os`): the boot-time counter the deadlines run on, one `read` gives the boot id and the ticks together; never wall time.
 //!
 //! Signing and the canonical stamp bytes are not here: the door SERVICE signs, `fs-core-contract` encodes the stamp.
 //!
@@ -26,7 +26,7 @@ pub use ask::{Ask, RunOf, request_stamp};
 pub use client::{DoorClient, LIFE_CEILING, Verified, WriteGrant};
 pub use epoch::{EPOCH_DOMAIN_TAG, EpochView, SignedEpoch, epoch_bytes};
 pub use fs_core_connector::{Checker, ConnectionFacts, Signed};
-pub use fs_core_contract::TicksSource;
+pub use fs_core_time::TicksSource;
 pub use host::serve_host;
 pub use owner::OwnerRule;
 pub use refusal::{Reason, Refused};
