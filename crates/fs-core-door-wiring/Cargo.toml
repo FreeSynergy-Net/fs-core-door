@@ -19,13 +19,18 @@ fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
 fs-core-value = { version = "0.3.0", registry = "freesynergy" }
 # The guard chain, the floor and the facts the mint decision runs through.
 fs-core-door-guard = { version = "0.1.0", path = "../fs-core-door-guard", registry = "freesynergy" }
+# `SignedEpoch`: the event a raised epoch announces to the hosts.
+fs-core-door-client = { version = "0.1.0", path = "../fs-core-door-client", registry = "freesynergy" }
 # The `Seats` port and `Seated`, which this crate implements.
 fs-core-door-service = { version = "0.1.0", path = "../fs-core-door-service", registry = "freesynergy" }
 # The node of this build: its boot clock times the chain (never `Instant`, never the wall clock).
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
+# The digest of a record file (a changed file raises the rights epoch).
+sha2 = "0.11"
 # `Ticks`: the stopwatch of the chain and the start time of a measured peer in the rows.
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
 
 [dev-dependencies]
+tempfile = "3"
 # The in-memory adapters: TEST SUPPORT ONLY, never a normal dependency (the architecture row checks it).
 fs-core-door-wiring-kit = { path = "../fs-core-door-wiring-kit" }

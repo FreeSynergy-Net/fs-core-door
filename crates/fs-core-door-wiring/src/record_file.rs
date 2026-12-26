@@ -19,6 +19,7 @@ use fs_core_contract::Acting;
 use fs_core_contract::names::{HostName, ParticipantName};
 use fs_core_os::{PathFloor, PathTarget};
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
+use sha2::Digest as _;
 
 use crate::{ImageId, RecordsError, SeatRecord, SeatRecords};
 
@@ -40,6 +41,7 @@ pub struct RecordFileRefused {
 #[derive(Clone, Debug, Default)]
 pub struct RecordFile {
     rows: Vec<(SeatRecord, bool)>,
+    digest: [u8; 32],
 }
 
 impl RecordFile {
@@ -99,7 +101,16 @@ impl RecordFile {
             }
             rows.push(row);
         }
-        Ok(Self { rows })
+        Ok(Self {
+            rows,
+            digest: sha2::Sha256::digest(text.as_bytes()).into(),
+        })
+    }
+
+    /// The SHA-256 of the text this file was read from: two files with the same digest give the same records.
+    #[must_use]
+    pub const fn digest(&self) -> &[u8; 32] {
+        &self.digest
     }
 
     /// How many records the file holds.

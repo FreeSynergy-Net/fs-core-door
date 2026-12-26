@@ -20,6 +20,8 @@
 mod book;
 #[cfg(unix)]
 mod decider;
+#[cfg(unix)]
+mod epoch;
 mod floor;
 mod image;
 #[cfg(unix)]
@@ -33,6 +35,8 @@ mod rights;
 pub use book::SeatBook;
 #[cfg(unix)]
 pub use decider::{BootWatch, ChainDecider};
+#[cfg(unix)]
+pub use epoch::{EpochRaiser, EpochSink, RecordWatch, Reloaded};
 pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
