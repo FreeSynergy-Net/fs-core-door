@@ -2,11 +2,14 @@
 
 #![cfg(unix)]
 
-use fs_core_contract::names::ParticipantName;
+use fs_core_contract::names::{HostName, ParticipantName};
 use fs_core_contract::{Acting, PeerFacts};
 use fs_core_door_service::Seats;
-use fs_core_door_wiring::{ImageId, SeatBook, SeatRecord};
+use fs_core_door_wiring::{ImageId, PeerImages, SeatBook, SeatRecord};
 use fs_core_door_wiring_kit::{FixedImage, InMemoryRecords};
+use std::cell::Cell;
+use std::rc::Rc;
+
 use fs_core_time::Ticks;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 
@@ -228,5 +231,40 @@ fn an_updated_program_with_the_same_path_and_a_new_inode_keeps_its_seat_and_anot
         book(with(rec, true), Some(moved))
             .seat_of(&peer())
             .is_none()
+    );
+}
+
+/// Measures the peer and counts the looks; every look can give another image (a program that was swapped between two looks).
+struct Counting {
+    looks: Rc<Cell<u32>>,
+    images: Vec<ImageId>,
+}
+
+impl PeerImages for Counting {
+    fn image_of(&self, _peer: &PeerFacts) -> Option<ImageId> {
+        let at = self.looks.get() as usize;
+        self.looks.set(self.looks.get() + 1);
+        self.images.get(at).or(self.images.last()).cloned()
+    }
+}
+
+#[test]
+fn the_seat_carries_the_audiences_of_its_own_record_and_the_peer_is_measured_exactly_once() {
+    let mut rec = record("/usr/bin/compositor", Acting::Person, None);
+    rec.audiences = vec![HostName::parse("host-x").unwrap()];
+    // A second look would find another program (a swap between the seat and the decision): the book looks once, so the audiences are
+    // the ones of the record of the FIRST look, and a second look is never asked for.
+    let looks = Rc::new(Cell::new(0));
+    let counting = Counting {
+        looks: Rc::clone(&looks),
+        images: vec![rec.image.clone(), image("/usr/bin/other")],
+    };
+    let book = SeatBook::new(with(rec.clone(), true), counting);
+    let seated = book.seat_of(&peer()).unwrap();
+    assert_eq!(seated.audiences, rec.audiences);
+    assert_eq!(
+        looks.get(),
+        1,
+        "the peer is measured exactly once per seat lookup"
     );
 }

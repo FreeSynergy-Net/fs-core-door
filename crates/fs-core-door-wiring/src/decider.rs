@@ -16,7 +16,7 @@ use fs_core_door_guard::{
 use fs_core_door_service::{Decider, Declined, MintRequest};
 use fs_core_value::{CheckedName as _, CommandWord, KindName, ModuleName, PartyKind, PersonRef};
 
-use crate::{MintFacts, PeerImages, RightsSource, SeatRecords};
+use crate::{MintFacts, RightsSource};
 
 /// The monotonic stopwatch of the chain: time since it was made, never going back.
 pub struct InstantWatch(Instant);
@@ -40,23 +40,19 @@ pub struct ChainDecider {
     deadline: Deadline,
     registry: Arc<dyn GuardRegistry>,
     rights: Arc<dyn RightsSource>,
-    records: Arc<dyn SeatRecords>,
-    images: Arc<dyn PeerImages>,
     mark: HighWaterMark,
     target: Target,
 }
 
 impl ChainDecider {
     /// A decider over a deadline of its own, the registry at one revision (an empty registry at revision 0 with `HighWaterMark::never()`
-    /// mints from the compiled floor alone, so the first stamps can be made at boot), the rights, the seat records and the image
-    /// measurement. `None` only if the fixed names of the target do not parse (a bug, never data).
+    /// mints from the compiled floor alone, so the first stamps can be made at boot) and the rights. The seat records and the image
+    /// measurement are NOT here: the audiences come with the request. `None` only if the fixed names of the target do not parse (a bug, never data).
     #[must_use]
     pub fn new(
         deadline: Deadline,
         registry: Arc<dyn GuardRegistry>,
         rights: Arc<dyn RightsSource>,
-        records: Arc<dyn SeatRecords>,
-        images: Arc<dyn PeerImages>,
         mark: HighWaterMark,
     ) -> Option<Self> {
         // The capability of a mint, with no object: hosts have no object id today (a card makes the audience part of the target when they
@@ -72,8 +68,6 @@ impl ChainDecider {
             deadline,
             registry,
             rights,
-            records,
-            images,
             mark,
             target,
         })
@@ -134,17 +128,10 @@ impl Decider for ChainDecider {
     /// The rights epoch is not read here: the stamp the minter makes carries it, and a client refuses a stamp older than the epoch it heard, so
     /// revocation travels with the stamp, not with this decision.
     fn decide(&self, ask: &MintRequest, origin: Acting, _epoch: u64) -> Result<(), Declined> {
-        // 1. The audience: the seat record names the hosts the seat may ask a stamp for; anything else is refused before the guard.
-        let image = self
-            .images
-            .image_of(&ask.peer)
-            .ok_or(Declined("peer-unmeasured"))?;
-        let audiences = self
-            .records
-            .audiences_of(ask.peer.uid, &image)
-            .map_err(|_| Declined("records-unreadable"))?
-            .ok_or(Declined("no-record"))?;
-        if !audiences.contains(&ask.audience) {
+        // 1. The audience: the seat record names the hosts the seat may ask a stamp for; anything else is refused before the guard. The names
+        // come with the request, from the SAME record and the SAME measurement of the peer as the seat: the peer is never measured a second
+        // time here, so an image that changes between the seat and the decision cannot widen the audience.
+        if !ask.audiences.contains(&ask.audience) {
             return Err(Declined("audience-not-allowed"));
         }
         // 2. The guard chain for the one who asks (the origin of a run comes from the verified parent: the minter gives it here).

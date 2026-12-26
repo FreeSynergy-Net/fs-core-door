@@ -10,9 +10,9 @@ use std::time::Duration;
 use fs_core_contract::{Acting, ActorId};
 use fs_core_door_guard::{GroupName, PositiveRef};
 use fs_core_door_service::Declined;
-use fs_core_door_wiring_kit::{InMemoryRecords, InMemoryRights, TestRegistry};
+use fs_core_door_wiring_kit::InMemoryRights;
 use fs_core_value::CheckedName as _;
-use support::{decide, decider, image, person, plain, records, request, with_guard};
+use support::{decide, decider, person, plain, request, with_guard};
 
 #[test]
 fn the_first_start_with_an_empty_registry_mints_for_a_person_from_the_floor_alone() {
@@ -21,49 +21,24 @@ fn the_first_start_with_an_empty_registry_mints_for_a_person_from_the_floor_alon
 }
 
 #[test]
-fn an_audience_the_record_does_not_name_a_missing_record_and_an_unmeasured_peer_decline_before_the_guard()
+fn an_audience_the_seat_record_does_not_name_declines_before_the_guard_and_the_peer_is_never_measured_here()
  {
+    // The audiences travel with the request (from the one measurement that made the seat): another host is refused, and so is a
+    // request that carries none. The decider owns no image measurement and no records, so it cannot measure the peer a second time.
     let ask = request(Acting::Person, "person:a", "host-y");
     assert_eq!(
         decide(&plain(), &ask, Acting::Person),
         Err(Declined("audience-not-allowed"))
     );
-    let no_record = decider(
-        TestRegistry::default(),
-        InMemoryRights::default(),
-        InMemoryRecords::default(),
-        Some(image()),
-        Duration::from_secs(2),
-    );
-    let ask = request(Acting::Person, "person:a", "host-x");
+    let mut none = request(Acting::Person, "person:a", "host-x");
+    none.audiences.clear();
     assert_eq!(
-        decide(&no_record, &ask, Acting::Person),
-        Err(Declined("no-record"))
+        decide(&plain(), &none, Acting::Person),
+        Err(Declined("audience-not-allowed"))
     );
-    let unmeasured = decider(
-        TestRegistry::default(),
-        InMemoryRights::default(),
-        records(&["host-x"]),
-        None,
-        Duration::from_secs(2),
-    );
-    assert_eq!(
-        decide(&unmeasured, &ask, Acting::Person),
-        Err(Declined("peer-unmeasured"))
-    );
-    let mut broken = records(&["host-x"]);
-    broken.broken = true;
-    let unreadable = decider(
-        TestRegistry::default(),
-        InMemoryRights::default(),
-        broken,
-        Some(image()),
-        Duration::from_secs(2),
-    );
-    assert_eq!(
-        decide(&unreadable, &ask, Acting::Person),
-        Err(Declined("records-unreadable"))
-    );
+    let mut widened = request(Acting::Person, "person:a", "host-y");
+    widened.audiences.push(widened.audience.clone());
+    assert_eq!(decide(&plain(), &widened, Acting::Person), Ok(()));
 }
 
 #[test]
@@ -77,8 +52,6 @@ fn an_unreadable_rights_source_and_a_source_that_hangs_decline() {
             unreadable: true,
             ..InMemoryRights::default()
         },
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_secs(2),
     );
     assert_eq!(
@@ -91,8 +64,6 @@ fn an_unreadable_rights_source_and_a_source_that_hangs_decline() {
             delay: Some(Duration::from_millis(600)),
             ..InMemoryRights::default()
         },
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_millis(50),
     );
     assert_eq!(
@@ -108,8 +79,6 @@ fn no_default_right_a_member_guard_refuses_whoever_the_source_does_not_list() {
     let nobody = decider(
         with_guard(PositiveRef::MemberOf(group.clone())),
         InMemoryRights::default(),
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_secs(2),
     );
     assert_eq!(
@@ -122,8 +91,6 @@ fn no_default_right_a_member_guard_refuses_whoever_the_source_does_not_list() {
             members: vec![ActorId::Person(person("person:a"))],
             ..InMemoryRights::default()
         },
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_secs(2),
     );
     assert_eq!(decide(&listed, &ask, Acting::Person), Ok(()));

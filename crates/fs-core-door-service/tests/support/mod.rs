@@ -58,6 +58,7 @@ pub fn ask() -> MintRequest {
         seat: None,
         delegated: None,
         audience: HostName::parse("host-x").unwrap(),
+        audiences: Vec::new(),
         home: None,
         principal: None,
         peer: peer(),

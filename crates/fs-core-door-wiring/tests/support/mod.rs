@@ -13,7 +13,7 @@ use fs_core_door_guard::{
 };
 use fs_core_door_service::{Decider, Declined, MintRequest};
 use fs_core_door_wiring::{ChainDecider, ImageId, MintFloor, SeatRecord};
-use fs_core_door_wiring_kit::{FixedImage, InMemoryRecords, InMemoryRights, TestRegistry};
+use fs_core_door_wiring_kit::{InMemoryRecords, InMemoryRights, TestRegistry};
 use fs_core_time::Ticks;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 
@@ -73,6 +73,7 @@ pub fn request(acting: Acting, caller: &str, audience: &str) -> MintRequest {
         seat: Some(ParticipantName::parse("seat-a").unwrap()),
         delegated: None,
         audience: host(audience),
+        audiences: vec![host("host-x")],
         home: None,
         principal: Some(person("person:a")),
         peer: peer(),
@@ -80,36 +81,20 @@ pub fn request(acting: Acting, caller: &str, audience: &str) -> MintRequest {
     }
 }
 
-pub fn decider(
-    registry: TestRegistry,
-    rights: InMemoryRights,
-    records: InMemoryRecords,
-    measured: Option<ImageId>,
-    wait: Duration,
-) -> ChainDecider {
+pub fn decider(registry: TestRegistry, rights: InMemoryRights, wait: Duration) -> ChainDecider {
     let chain = Chain::new(
         Evaluator::new(Box::new(MintFloor::new())),
         ModuleOperators::none(),
     );
     let deadline = Deadline::new(Arc::new(chain), wait).unwrap();
     let mark = registry.mark();
-    ChainDecider::new(
-        deadline,
-        Arc::new(registry),
-        Arc::new(rights),
-        Arc::new(records),
-        Arc::new(FixedImage(measured)),
-        mark,
-    )
-    .unwrap()
+    ChainDecider::new(deadline, Arc::new(registry), Arc::new(rights), mark).unwrap()
 }
 
 pub fn plain() -> ChainDecider {
     decider(
         TestRegistry::default(),
         InMemoryRights::default(),
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_secs(2),
     )
 }

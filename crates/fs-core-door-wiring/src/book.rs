@@ -55,6 +55,7 @@ fn seated(record: SeatRecord) -> Option<Seated> {
         acting: record.acting,
         seat: record.seat,
         home: record.home,
+        audiences: record.audiences,
         principal,
     })
 }

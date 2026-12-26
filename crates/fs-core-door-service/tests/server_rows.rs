@@ -43,6 +43,7 @@ impl Seats for Known {
             acting: Acting::Person,
             seat: None,
             home: None,
+            audiences: Vec::new(),
             principal: None,
         })
     }

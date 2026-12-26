@@ -39,6 +39,9 @@ pub struct MintRequest {
     pub delegated: Option<Reference>,
     /// The one host the stamp is for.
     pub audience: HostName,
+    /// The hosts the seat record of this actor allows a stamp for: read from the SAME record, and so the SAME measurement of the peer, as
+    /// the seat itself (the door measures the peer once per ask); the decider never measures the peer again.
+    pub audiences: Vec<HostName>,
     /// The home of the actor.
     pub home: Option<Reference>,
     /// The person the actor answers to, from the door's own record (never from the body of the ask).

@@ -1,7 +1,7 @@
 [package]
 name = "fs-core-door-signing"
 description = "The door signing crate: verifies a detached OpenPGP signature of a staged file against a root-owned list of pinned keys; verifying only, nothing is signed here"
-version = "0.1.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true

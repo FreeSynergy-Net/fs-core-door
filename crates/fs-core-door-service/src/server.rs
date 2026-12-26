@@ -9,7 +9,7 @@
 use fs_core_connector::{Answer, Checker, ConnectionFacts, Handler, Message, Signed};
 use fs_core_contract::Acting;
 use fs_core_contract::PeerFacts;
-use fs_core_contract::names::ParticipantName;
+use fs_core_contract::names::{HostName, ParticipantName};
 use fs_core_door_client::Ask;
 use fs_core_value::{PersonRef, Reference};
 
@@ -26,6 +26,8 @@ pub struct Seated {
     pub seat: Option<ParticipantName>,
     /// Its home.
     pub home: Option<Reference>,
+    /// The hosts its record allows a stamp for (from the same record as the seat).
+    pub audiences: Vec<HostName>,
     /// The person this actor answers to, from the door's own record of the seat or session (who gave the command or is
     /// accountable); `None` when the door has no such record. A person acting alone needs none.
     pub principal: Option<PersonRef>,
@@ -81,6 +83,7 @@ impl<S: Seats, D: Decider> Handler<Asker> for DoorHandler<'_, S, D> {
             seat: seated.seat,
             delegated: ask.delegated,
             audience: ask.audience,
+            audiences: seated.audiences,
             home: seated.home,
             principal: seated.principal,
             peer: asker.0.peer,

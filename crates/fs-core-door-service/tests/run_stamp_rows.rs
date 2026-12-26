@@ -255,6 +255,7 @@ fn a_run_held_by_one_seat_cannot_be_taken_by_another_seat() {
             &MintRequest {
                 caller: reference("person:a"),
                 audience: host_y.clone(),
+                audiences: Vec::new(),
                 ..support::ask()
             },
             &Yes,

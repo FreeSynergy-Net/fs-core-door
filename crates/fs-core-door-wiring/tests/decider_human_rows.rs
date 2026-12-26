@@ -11,19 +11,13 @@ use fs_core_contract::{Acting, ActorId};
 use fs_core_door_guard::PositiveRef;
 use fs_core_door_service::Declined;
 use fs_core_door_wiring_kit::InMemoryRights;
-use support::{decide, decider, image, person, records, reference, request, with_guard};
+use support::{decide, decider, person, reference, request, with_guard};
 
 #[test]
 fn a_human_only_guard_passes_a_person_and_refuses_an_ai_a_machine_and_a_run_whatever_the_principal()
 {
     let registry = with_guard(PositiveRef::Human);
-    let d = decider(
-        registry,
-        InMemoryRights::default(),
-        records(&["host-x"]),
-        Some(image()),
-        Duration::from_secs(2),
-    );
+    let d = decider(registry, InMemoryRights::default(), Duration::from_secs(2));
     assert_eq!(
         decide(
             &d,
@@ -59,8 +53,6 @@ fn a_delegated_request_must_pass_for_the_delegate_and_for_the_person_delegated_f
     let only_a = decider(
         with_guard(PositiveRef::Listed(vec![a.clone()])),
         InMemoryRights::default(),
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_secs(2),
     );
     let mut ask = request(Acting::Person, "person:a", "host-x");
@@ -74,8 +66,6 @@ fn a_delegated_request_must_pass_for_the_delegate_and_for_the_person_delegated_f
     let both = decider(
         with_guard(PositiveRef::Listed(vec![a, c])),
         InMemoryRights::default(),
-        records(&["host-x"]),
-        Some(image()),
         Duration::from_secs(2),
     );
     assert_eq!(decide(&both, &ask, Acting::Person), Ok(()));
