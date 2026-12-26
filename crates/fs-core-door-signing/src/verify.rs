@@ -22,6 +22,9 @@ use crate::{Reason, Refused, Role, TrustedKeys, VerifiedFile};
 pub const MAX_SIGNATURE: usize = 64 * 1024;
 /// The compiled ceiling of the content, in bytes (2 GiB). The limit of a call is data under it.
 pub const MAX_CONTENT: u64 = 2 * 1024 * 1024 * 1024;
+/// The compiled ceiling of the grace after the end of a key's window, in seconds (7 days): a larger value of a caller is cut to it, so a
+/// huge grace cannot turn the check of the clock off.
+pub const MAX_GRACE_SECS: u64 = 7 * 24 * 60 * 60;
 /// How far a signature may be dated ahead of the clock, in milliseconds.
 pub const SKEW_MS: i64 = 5 * 60 * 1000;
 
@@ -127,7 +130,8 @@ fn judge_signature(
     let after_end = entry.not_after.is_some_and(|end| created_ms > end);
     // The clock must still be inside the window (plus the grace of the caller): a key that leaked after its end cannot sign a back-dated
     // file, because the creation time is the signer's claim; only the revoked list stops a key that leaked inside its window.
-    let grace_ms = i64::try_from(grace.as_millis()).unwrap_or(i64::MAX);
+    let grace_ms = i64::try_from(grace.min(Duration::from_secs(MAX_GRACE_SECS)).as_millis())
+        .unwrap_or(i64::MAX);
     let clock_late = entry
         .not_after
         .is_some_and(|end| now.millis() > end.saturating_add(grace_ms));

@@ -86,3 +86,38 @@ fn a_signature_dated_ahead_of_the_clock_is_refused() {
     let refused = verify_detached(file(CONTENT), &sig("a"), &key_a(), PACKAGE, early, limits());
     assert_eq!(reason(refused), Reason::Window);
 }
+
+#[test]
+fn a_huge_grace_is_cut_to_the_compiled_ceiling() {
+    // the key ended just now (the signature was made inside the window) and the clock reads ten days later: a grace of a hundred years
+    // is cut to seven days, so the clock check still refuses
+    let ended = keys(&key_line(
+        "a",
+        print("a"),
+        "package",
+        0,
+        Some(now().millis()),
+    ));
+    let later = fs_core_time::Utc::from_millis(now().millis() + 10 * 24 * 3600 * 1000);
+    let huge = Limits {
+        grace_after_end: Duration::from_hours(100 * 365 * 24),
+        ..limits()
+    };
+    assert_eq!(
+        reason(verify_detached(
+            file(CONTENT),
+            &sig("a"),
+            &ended,
+            PACKAGE,
+            later,
+            huge
+        )),
+        Reason::Window
+    );
+    let week = Limits {
+        grace_after_end: Duration::from_hours(7 * 24),
+        ..limits()
+    };
+    let soon = fs_core_time::Utc::from_millis(now().millis() + 3 * 24 * 3600 * 1000);
+    assert!(verify_detached(file(CONTENT), &sig("a"), &ended, PACKAGE, soon, week).is_ok());
+}

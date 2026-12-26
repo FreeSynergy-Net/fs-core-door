@@ -41,4 +41,4 @@ pub use keys::{MAX_KEY_BYTES, MAX_KEY_FILE, MAX_LINES, TrustedKeys};
 pub use proof::VerifiedFile;
 pub use refusal::{Reason, Refused};
 pub use role::Role;
-pub use verify::{Limits, MAX_CONTENT, MAX_SIGNATURE, SKEW_MS, verify_detached};
+pub use verify::{Limits, MAX_CONTENT, MAX_GRACE_SECS, MAX_SIGNATURE, SKEW_MS, verify_detached};
