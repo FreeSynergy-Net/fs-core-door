@@ -1,6 +1,8 @@
 //! Rows of the stamp of a RUN: its principal is the one of the PARENT stamp the door verifies with its own key, never a field the
 //! host sends; a forged, ended or older-epoch parent gives no stamp; a run keeps one principal while its parent lives.
 
+#![cfg(unix)]
+
 mod support;
 
 use fs_core_contract::Acting;

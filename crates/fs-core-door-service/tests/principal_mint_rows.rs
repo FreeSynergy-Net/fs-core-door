@@ -2,6 +2,8 @@
 //! own principal, a delegated stamp's principal is the person acted for, and an AI, machine or run without a record, or with a
 //! record that is not a person, gets NO stamp (never a guessed person).
 
+#![cfg(unix)]
+
 mod support;
 
 use fs_core_contract::Acting;

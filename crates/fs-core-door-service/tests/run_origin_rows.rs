@@ -1,6 +1,8 @@
 //! Rows of the origin of a run: the door copies the kind and the seat of the first actor from the VERIFIED parent through every
 //! chain level, never from the ask, and the record of a run binds it.
 
+#![cfg(unix)]
+
 mod support;
 
 use fs_core_contract::Acting;

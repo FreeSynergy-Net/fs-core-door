@@ -18,6 +18,7 @@
 
 #[cfg(unix)]
 mod book;
+#[cfg(unix)]
 mod decider;
 mod floor;
 mod image;

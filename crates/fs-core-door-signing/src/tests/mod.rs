@@ -2,6 +2,7 @@
 //! caller outside can build trust from them.
 
 mod hostile_rows;
+#[cfg(unix)]
 mod keyfile_rows;
 mod policy_rows;
 mod support;

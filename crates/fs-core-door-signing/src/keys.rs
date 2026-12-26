@@ -7,11 +7,16 @@
 //! and `revoked <fingerprint>`. Fingerprints are lower-case hex. A line that is none of these, a double entry or a file over the
 //! bound is refused as a whole.
 
+#[cfg(unix)]
 use std::fs::File;
+#[cfg(unix)]
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
+#[cfg(unix)]
 use std::path::Path;
 
+#[cfg(unix)]
 use rustix::fs::{Mode, OFlags};
 
 use fs_core_time::Utc;
@@ -132,6 +137,7 @@ impl TrustedKeys {
     /// # Errors
     /// [`Refused`]: `NoKeys` when the file is missing, not on a trusted path, not owned by `owner` or writable; `KeyFile` when it does
     /// not read.
+    #[cfg(unix)]
     pub(crate) fn load(path: &Path, owner: u32) -> Result<Self, Refused> {
         let none = || Refused::because(Reason::NoKeys);
         fs_core_os::check_trusted_path(path.parent().ok_or_else(none)?).map_err(|_| none())?;
@@ -163,6 +169,7 @@ impl TrustedKeys {
     ///
     /// # Errors
     /// As [`TrustedKeys::load`].
+    #[cfg(unix)]
     pub fn load_system(path: &Path) -> Result<Self, Refused> {
         Self::load(path, 0)
     }
