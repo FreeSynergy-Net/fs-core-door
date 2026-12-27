@@ -1,0 +1,25 @@
+format = "fs-reserved-keys/1"
+
+# The chords of the operating system the trusted layer keeps. Written in the one spelling: kebab, modifiers in the order
+# ctrl, alt, shift, meta, then the key, joined by `-`.
+[[chord]]
+key = "ctrl-alt-delete"
+
+[[chord]]
+key = "ctrl-alt-backspace"
+
+[[chord]]
+key = "ctrl-alt-escape"
+
+# The keys of the consent prompt: while a prompt of the trusted layer is up, these two are the prompt's own.
+[[prompt]]
+key = "enter"
+answer = "accept"
+
+[[prompt]]
+key = "escape"
+answer = "deny"
+
+# Every combination that has this modifier is the operating system's.
+[[modifier]]
+name = "meta"
