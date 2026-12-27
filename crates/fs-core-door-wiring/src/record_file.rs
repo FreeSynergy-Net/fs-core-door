@@ -117,7 +117,7 @@ impl RecordFile {
             line: 0,
             reason: e.reason,
         })?;
-        let digest = sha2::Sha256::digest(text.as_bytes()).into();
+        let digest = digest_of(&raw);
         Self::from_raw(raw, digest)
     }
 
@@ -225,25 +225,37 @@ fn parse_row(row: RawRecord) -> Result<(SeatRecord, bool), &'static str> {
 }
 
 /// The digest of a record file read through the trusted reader: of the typed content in a fixed form, so two files with the same
-/// content have the same digest whatever their spelling.
+/// content have the same digest whatever their spelling. Every field is length-prefixed (an option with a presence byte, a list with
+/// its count), so no two different contents can write the same bytes (a `|` inside an image name changes nothing about the framing).
 fn digest_of(raw: &Raw) -> [u8; 32] {
+    fn text(hasher: &mut sha2::Sha256, value: &str) {
+        hasher.update((value.len() as u64).to_be_bytes());
+        hasher.update(value.as_bytes());
+    }
+    fn option(hasher: &mut sha2::Sha256, value: Option<&String>) {
+        match value {
+            Some(inner) => {
+                hasher.update([1]);
+                text(hasher, inner);
+            }
+            None => hasher.update([0]),
+        }
+    }
     let mut hasher = sha2::Sha256::new();
+    hasher.update((raw.record.len() as u64).to_be_bytes());
     for r in &raw.record {
-        hasher.update(
-            format!(
-                "{}|{}|{}|{}|{:?}|{:?}|{:?}|{:?}|{}\n",
-                r.acting,
-                r.uid,
-                r.image,
-                r.caller,
-                r.seat,
-                r.home,
-                r.principal,
-                r.audiences,
-                r.person_input
-            )
-            .as_bytes(),
-        );
+        text(&mut hasher, &r.acting);
+        hasher.update(r.uid.to_be_bytes());
+        text(&mut hasher, &r.image);
+        text(&mut hasher, &r.caller);
+        option(&mut hasher, r.seat.as_ref());
+        option(&mut hasher, r.home.as_ref());
+        option(&mut hasher, r.principal.as_ref());
+        hasher.update((r.audiences.len() as u64).to_be_bytes());
+        for audience in &r.audiences {
+            text(&mut hasher, audience);
+        }
+        hasher.update([u8::from(r.person_input)]);
     }
     hasher.finalize().into()
 }

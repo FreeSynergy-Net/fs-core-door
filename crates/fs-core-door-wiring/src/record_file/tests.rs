@@ -170,3 +170,37 @@ fn a_file_outside_the_system_data_is_refused_whole() {
     let error = RecordFile::load_system(&dir).expect_err("not a trusted path");
     assert_eq!(error.line, 0);
 }
+
+fn raw_with(image: &str, caller: &str) -> super::Raw {
+    super::Raw {
+        format: "fs-seat-records/1".to_owned(),
+        record: vec![super::RawRecord {
+            acting: "person".to_owned(),
+            uid: 1,
+            image: image.to_owned(),
+            caller: caller.to_owned(),
+            seat: None,
+            home: None,
+            principal: None,
+            audiences: Vec::new(),
+            person_input: false,
+        }],
+    }
+}
+
+#[test]
+fn a_separator_inside_a_field_cannot_make_two_contents_one_digest() {
+    // With fields joined by `|` these two files wrote the same bytes; length-prefixed they differ.
+    assert_ne!(
+        super::digest_of(&raw_with("x|y", "z")),
+        super::digest_of(&raw_with("x", "y|z"))
+    );
+}
+
+#[test]
+fn the_digest_of_the_same_content_is_the_same_whatever_reads_it() {
+    let text = good();
+    let loaded = RecordFile::parse(&text).unwrap();
+    let again = RecordFile::parse(&text).unwrap();
+    assert_eq!(loaded.digest(), again.digest());
+}
