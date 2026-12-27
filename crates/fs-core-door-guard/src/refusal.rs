@@ -50,11 +50,17 @@ pub enum RefusalCode {
     ModuleFailed,
     /// A module operator ran over its time bound.
     ModuleTimedOut,
+    /// The emergency stop is pulled for this actor.
+    Stopped,
+    /// The state of the stop cannot be read.
+    StopUnreadable,
+    /// The state of the stop was read longer ago than the ceiling.
+    StopStale,
 }
 
 impl RefusalCode {
     /// Every code, once.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 22] = [
         Self::Refused,
         Self::Open,
         Self::RegistryUnreadable,
@@ -74,6 +80,9 @@ impl RefusalCode {
         Self::ModuleOpen,
         Self::ModuleFailed,
         Self::ModuleTimedOut,
+        Self::Stopped,
+        Self::StopUnreadable,
+        Self::StopStale,
     ];
 
     /// Whether the cause is the registry being away (503) and not a decision (403).
@@ -85,6 +94,8 @@ impl RefusalCode {
                 | Self::RegistryTimedOut
                 | Self::RegistryNotReady
                 | Self::MarkUnreadable
+                | Self::StopUnreadable
+                | Self::StopStale
         )
     }
 }
@@ -114,6 +125,9 @@ impl ErrorCode for RefusalCode {
             Self::ModuleOpen => "module-open",
             Self::ModuleFailed => "module-failed",
             Self::ModuleTimedOut => "module-timed-out",
+            Self::Stopped => "stopped",
+            Self::StopUnreadable => "stop-unreadable",
+            Self::StopStale => "stop-stale",
         }
     }
 }

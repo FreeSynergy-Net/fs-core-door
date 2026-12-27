@@ -8,9 +8,11 @@ mod images;
 mod records;
 mod registry;
 mod rights;
+mod stop;
 
 pub use door::TestDoor;
 pub use images::FixedImage;
 pub use records::InMemoryRecords;
 pub use registry::TestRegistry;
 pub use rights::InMemoryRights;
+pub use stop::{FixedStop, open_stop_guard};

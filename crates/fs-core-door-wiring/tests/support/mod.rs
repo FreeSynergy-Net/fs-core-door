@@ -13,7 +13,7 @@ use fs_core_door_guard::{
 };
 use fs_core_door_service::{Decider, Declined, MintRequest};
 use fs_core_door_wiring::{ChainDecider, ImageId, MintFloor, SeatRecord};
-use fs_core_door_wiring_kit::{InMemoryRecords, InMemoryRights, TestRegistry};
+use fs_core_door_wiring_kit::{InMemoryRecords, InMemoryRights, TestRegistry, open_stop_guard};
 use fs_core_time::Ticks;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 
@@ -83,6 +83,7 @@ pub fn request(acting: Acting, caller: &str, audience: &str) -> MintRequest {
 
 pub fn decider(registry: TestRegistry, rights: InMemoryRights, wait: Duration) -> ChainDecider {
     let chain = Chain::new(
+        open_stop_guard(),
         Evaluator::new(Box::new(MintFloor::new())),
         ModuleOperators::none(),
     );

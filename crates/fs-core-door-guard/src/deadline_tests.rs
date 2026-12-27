@@ -50,6 +50,7 @@ fn wait_for(what: impl Fn() -> bool) {
 #[test]
 fn a_ceiling_out_of_range_is_refused_never_clamped() {
     let chain = Arc::new(Chain::new(
+        open_stop(),
         Evaluator::new(Box::new(Floor(Truth::Yes))),
         ModuleOperators::none(),
     ));

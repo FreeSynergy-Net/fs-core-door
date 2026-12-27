@@ -208,5 +208,38 @@ pub(crate) fn register(
 pub(crate) const BOUND: Duration = Duration::from_millis(50);
 
 pub(crate) fn chain(floor: Truth, modules: ModuleOperators) -> Chain {
-    Chain::new(Evaluator::new(Box::new(Floor(floor))), modules)
+    Chain::new(open_stop(), Evaluator::new(Box::new(Floor(floor))), modules)
+}
+
+/// A stop source that answers one state and one age.
+pub(crate) struct FixedStop(pub(crate) crate::StopState, pub(crate) Duration);
+impl crate::StopSource for FixedStop {
+    fn reading(&self) -> Result<crate::StopReading, crate::StopUnreadable> {
+        Ok(crate::StopReading {
+            state: self.0,
+            age: self.1,
+        })
+    }
+}
+
+/// A stop source that cannot be read (the state is not known yet).
+pub(crate) struct UnknownStop;
+impl crate::StopSource for UnknownStop {
+    fn reading(&self) -> Result<crate::StopReading, crate::StopUnreadable> {
+        Err(crate::StopUnreadable)
+    }
+}
+
+pub(crate) const STOP_CEILING: Duration = Duration::from_secs(3);
+
+pub(crate) fn stop_guard(source: impl crate::StopSource + 'static) -> crate::StopGuard {
+    crate::StopGuard::new(
+        Box::new(source),
+        crate::target::cap_for_tests("guard.reopen"),
+        STOP_CEILING,
+    )
+}
+
+pub(crate) fn open_stop() -> crate::StopGuard {
+    stop_guard(FixedStop(crate::StopState::Open, Duration::ZERO))
 }

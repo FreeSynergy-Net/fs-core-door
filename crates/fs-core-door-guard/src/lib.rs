@@ -41,6 +41,7 @@ mod plain;
 mod problem;
 mod refusal;
 mod registry;
+mod stop;
 mod target;
 mod tree;
 mod truth;
@@ -74,6 +75,7 @@ pub use registry::{
     BindingLevel, GuardBody, GuardFamily, GuardRef, GuardRegistry, GuardRegistryAsync, Reading,
     ReadyRegistry, RegistryError,
 };
+pub use stop::{StopGuard, StopReading, StopScope, StopSource, StopState, StopUnreadable};
 pub use target::{Capability, Target};
 pub use tree::{GuardTree, StoredBase, StoredTree};
 pub use truth::Truth;
