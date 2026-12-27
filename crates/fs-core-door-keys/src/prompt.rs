@@ -66,6 +66,20 @@ impl<'t> Prompt<'t> {
         self.focus
     }
 
+    fn armed(&self, now: Duration) -> bool {
+        now.saturating_sub(self.drawn_at) >= self.table.arm_after()
+    }
+
+    /// A pointer press on a button at `now`, with the same guard as the keys: the Accept button answers only when armed and when the press
+    /// did not start before the prompt was drawn; the Deny button always denies (denying is always safe).
+    pub fn pointer(&mut self, button: Focus, started_before_drawn: bool, now: Duration) -> Outcome {
+        match button {
+            Focus::Deny => Outcome::Denied,
+            Focus::Accept if self.armed(now) && !started_before_drawn => Outcome::Accepted,
+            Focus::Accept => Outcome::Nothing,
+        }
+    }
+
     /// One key press at `now`.
     pub fn press(&mut self, press: &KeyPress<'_>, now: Duration) -> Outcome {
         let Some(action) = self.table.prompt_action(press.key) else {
@@ -81,17 +95,17 @@ impl<'t> Prompt<'t> {
                 };
                 Outcome::Moved(self.focus)
             }
-            Action::ActivateFocused => match self.focus {
-                Focus::Deny => Outcome::Denied,
-                Focus::Accept => {
-                    let armed = now.saturating_sub(self.drawn_at) >= self.table.arm_after();
-                    if armed && !press.repeat && !press.down_before_drawn {
-                        Outcome::Accepted
-                    } else {
-                        Outcome::Nothing
-                    }
+            Action::ActivateFocused => {
+                // Enter that comes too early, is held or repeats does nothing on EITHER button: someone typing Enter as the prompt
+                // appears must not lose the request (Escape stays the immediate deny)
+                if !self.armed(now) || press.repeat || press.down_before_drawn {
+                    return Outcome::Nothing;
                 }
-            },
+                match self.focus {
+                    Focus::Deny => Outcome::Denied,
+                    Focus::Accept => Outcome::Accepted,
+                }
+            }
         }
     }
 }

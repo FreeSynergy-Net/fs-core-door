@@ -98,10 +98,62 @@ fn at(ms: u64) -> Duration {
 }
 
 #[test]
-fn enter_right_after_the_prompt_opens_does_not_accept_it_the_focus_is_on_deny() {
+fn enter_that_comes_too_early_is_held_or_repeats_does_nothing_on_either_button() {
     let mut prompt = Prompt::drawn(ReservedKeys::builtin(), at(1000));
     assert_eq!(prompt.focus(), Focus::Deny);
-    assert_eq!(prompt.press(&press("enter"), at(1010)), Outcome::Denied);
+    assert_eq!(
+        prompt.press(&press("enter"), at(1010)),
+        Outcome::Nothing,
+        "early on Deny"
+    );
+    let repeat = KeyPress {
+        repeat: true,
+        ..press("enter")
+    };
+    assert_eq!(
+        prompt.press(&repeat, at(3000)),
+        Outcome::Nothing,
+        "a repeat on Deny"
+    );
+    let held = KeyPress {
+        down_before_drawn: true,
+        ..press("enter")
+    };
+    assert_eq!(
+        prompt.press(&held, at(3000)),
+        Outcome::Nothing,
+        "a held key on Deny"
+    );
+    assert_eq!(
+        prompt.press(&press("enter"), at(3000)),
+        Outcome::Denied,
+        "a deliberate Enter on Deny denies once armed"
+    );
+    assert_eq!(
+        prompt.press(&press("escape"), at(1011)),
+        Outcome::Denied,
+        "Escape denies at once"
+    );
+}
+
+#[test]
+fn a_pointer_press_has_the_same_guard_and_deny_always_works() {
+    let mut prompt = Prompt::drawn(ReservedKeys::builtin(), at(1000));
+    assert_eq!(
+        prompt.pointer(Focus::Accept, false, at(1100)),
+        Outcome::Nothing,
+        "too early"
+    );
+    assert_eq!(
+        prompt.pointer(Focus::Accept, true, at(3000)),
+        Outcome::Nothing,
+        "the press began before the prompt was drawn"
+    );
+    assert_eq!(
+        prompt.pointer(Focus::Accept, false, at(1750)),
+        Outcome::Accepted
+    );
+    assert_eq!(prompt.pointer(Focus::Deny, true, at(1001)), Outcome::Denied);
 }
 
 #[test]
