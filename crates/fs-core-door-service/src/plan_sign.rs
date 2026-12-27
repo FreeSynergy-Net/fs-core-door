@@ -7,32 +7,67 @@
 //! ([`SignRefused`]); the reason goes to the audit only. The package service can only write the bytes and ask: it holds no key and no
 //! seat that passes step 1.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use fs_core_contract::Acting;
 use fs_core_contract::names::ParticipantName;
+use fs_core_door_client::Verified;
+use fs_core_door_signing::MAX_PLAN;
 use fs_core_os::PlanId;
 use fs_core_value::Reference;
 
-/// Who asks to sign, as the door knows it from the verified stamp and the seat record (never from the body of the ask).
+/// Who asks to sign. Its fields are private and there is ONE constructor, from the call the door itself verified, so no caller can decide
+/// that somebody is "human": the facts are the ones of the stamp and of the seat record, never of the body of the ask. The row is the
+/// `compile_fail` below (E0451, a private field):
+///
+/// ```compile_fail,E0451
+/// fn forge(actor: fs_core_value::Reference) -> fs_core_door_service::SignAsk {
+///     fs_core_door_service::SignAsk {
+///         actor,
+///         acting: fs_core_contract::Acting::Person,
+///         origin: fs_core_contract::Acting::Person,
+///         is_run: false,
+///         seat: None,
+///         delegated: None,
+///         person_input: true,
+///     }
+/// }
+/// ```
 #[derive(Clone, Debug)]
 pub struct SignAsk {
+    actor: Reference,
+    acting: Acting,
+    origin: Acting,
+    is_run: bool,
+    seat: Option<ParticipantName>,
+    delegated: Option<Reference>,
+    person_input: bool,
+}
+
+impl SignAsk {
+    /// The ask of the verified call `call`; `person_input` is what the seat record of the program that asks says (whether it takes a
+    /// person's real input), read by the door from its own records.
+    #[must_use]
+    pub fn from_verified(call: &Verified, person_input: bool) -> Self {
+        let stamp = call.stamp();
+        Self {
+            actor: stamp.caller().clone(),
+            acting: stamp.acting(),
+            origin: call.origin_acting(),
+            is_run: stamp.acting() == Acting::Run,
+            seat: stamp.seat().cloned(),
+            delegated: stamp.delegated().cloned(),
+            person_input,
+        }
+    }
+
     /// The actor of the stamp.
-    pub actor: Reference,
-    /// In which way it acts.
-    pub acting: Acting,
-    /// The kind of the actor that started the chain.
-    pub origin: Acting,
-    /// Whether the stamp is a run stamp.
-    pub is_run: bool,
-    /// The seat of the actor, when it has one.
-    pub seat: Option<ParticipantName>,
-    /// The person it acts for, when it is delegated.
-    pub delegated: Option<Reference>,
-    /// Whether the seat record of the program that asks says it takes person input (a human at the keyboard).
-    pub person_input: bool,
+    #[must_use]
+    pub fn actor(&self) -> &Reference {
+        &self.actor
+    }
 }
 
 /// What the person sees, read by the door from the plan bytes: typed values, never the text of the service.
@@ -56,6 +91,8 @@ pub enum SignReason {
     NotHuman,
     /// Too many signatures in the window.
     RateBound,
+    /// The bytes are longer than a plan may be; neither the reader nor the key saw them.
+    TooBig,
     /// The plan bytes do not read as a plan.
     Unreadable,
     /// The person did not approve what was shown.
@@ -118,7 +155,7 @@ pub struct PlanSigner<'a> {
     audit: &'a dyn SignAudit,
     window: Duration,
     most: usize,
-    recent: Mutex<VecDeque<Duration>>,
+    recent: Mutex<HashMap<String, VecDeque<Duration>>>,
 }
 
 impl<'a> PlanSigner<'a> {
@@ -139,7 +176,7 @@ impl<'a> PlanSigner<'a> {
             audit,
             window,
             most,
-            recent: Mutex::new(VecDeque::new()),
+            recent: Mutex::new(HashMap::new()),
         }
     }
 
@@ -166,7 +203,10 @@ impl<'a> PlanSigner<'a> {
         if !human {
             return no(SignReason::NotHuman);
         }
-        if !self.within_rate(now) {
+        if u64::try_from(bytes.len()).map_or(true, |len| len > MAX_PLAN) {
+            return no(SignReason::TooBig);
+        }
+        if !self.within_rate(&ask.actor, now) {
             return no(SignReason::RateBound);
         }
         let Some(view) = self.reader.view(bytes) else {
@@ -183,9 +223,11 @@ impl<'a> PlanSigner<'a> {
         Ok(SignedPlan { id, signature })
     }
 
-    /// Counts this request against the window (a refused request counts too, so a loop of refusals cannot be free).
-    fn within_rate(&self, now: Duration) -> bool {
-        let mut recent = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
+    /// Counts this request against the window of THIS person (a refused request counts too, so a loop of refusals cannot be free); the
+    /// bound is per person, so one person cannot use up the others' signatures.
+    fn within_rate(&self, person: &Reference, now: Duration) -> bool {
+        let mut all = self.recent.lock().unwrap_or_else(PoisonError::into_inner);
+        let recent = all.entry(person.canonical().clone()).or_default();
         while recent
             .front()
             .is_some_and(|at| now.saturating_sub(*at) >= self.window)

@@ -19,6 +19,7 @@ fs-core-value = { version = "0.3.0", registry = "freesynergy" }
 # `encode`: the canonical stamp bytes, signed here and checked by every door client.
 fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
 # The wire types and the ceiling the clients check against; the service and the clients share ONE definition.
+fs-core-door-signing = { version = "0.1.0", path = "../fs-core-door-signing", registry = "freesynergy" }
 fs-core-door-client = { version = "0.1.0", path = "../fs-core-door-client", registry = "freesynergy" }
 # The connector: `Checker`, `Handler`, `Signed`, `Message` (a stamp travels as a message without a body).
 fs-core-connector = { version = "0.1.0", registry = "freesynergy" }
