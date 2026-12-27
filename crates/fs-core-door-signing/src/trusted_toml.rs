@@ -9,15 +9,9 @@
 use std::io::Read as _;
 use std::path::Path;
 
+use fs_core_format_toml::{TomlRefused, parse_toml};
 use fs_core_os::{PathFloor, PathTarget};
 use serde::de::DeserializeOwned;
-
-/// The file was refused. The reason is for the audit and the log; it carries no value of the file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TomlRefused {
-    /// What is wrong, in plain words.
-    pub reason: &'static str,
-}
 
 const fn refuse(reason: &'static str) -> TomlRefused {
     TomlRefused { reason }
@@ -53,22 +47,4 @@ pub fn read_trusted_toml<T: DeserializeOwned>(
         return Err(refuse("the file is too long"));
     }
     parse_toml(&text, format)
-}
-
-/// The same checks on text already read (the signed plan hands over the bytes that were verified).
-///
-/// # Errors
-/// [`TomlRefused`], as [`read_trusted_toml`].
-pub fn parse_toml<T: DeserializeOwned>(text: &str, format: &str) -> Result<T, TomlRefused> {
-    let first = text
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with('#'));
-    let expected = format!("format = \"{format}\"");
-    if first != Some(expected.as_str()) {
-        return Err(refuse(
-            "the first key of the file is not `format` with the expected value",
-        ));
-    }
-    toml::from_str(text).map_err(|_| refuse("the file does not fit its format"))
 }

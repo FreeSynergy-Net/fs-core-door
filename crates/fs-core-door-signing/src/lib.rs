@@ -45,5 +45,5 @@ pub use plan::{KeyPlanVerifier, MAX_PLAN, PLAN_FORMAT, PlanVerifier, VerifiedPla
 pub use proof::VerifiedFile;
 pub use refusal::{Reason, Refused};
 pub use role::Role;
-pub use trusted_toml::{TomlRefused, parse_toml, read_trusted_toml};
+pub use trusted_toml::read_trusted_toml;
 pub use verify::{Limits, MAX_CONTENT, MAX_GRACE_SECS, MAX_SIGNATURE, SKEW_MS, verify_detached};

@@ -26,6 +26,9 @@ serde = { version = "1", features = ["derive"] }
 # `TicksSource`, `BootId`, `Ticks`: the boot clock the lifetime is counted on.
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
 
+# The one reader of TOML text that starts with its format key.
+fs-core-format-toml = { version = "0.1.0", registry = "freesynergy" }
+
 [dev-dependencies]
 # A private folder for the rows of the epoch store (inside the build folder, never /tmp).
 tempfile = "3"

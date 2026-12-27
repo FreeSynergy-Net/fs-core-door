@@ -14,8 +14,8 @@ use fs_core_time::Utc;
 use sha2::Digest as _;
 
 use crate::refusal::Reason;
-use crate::trusted_toml::parse_toml;
 use crate::{Limits, Refused, Role, TrustedKeys, verify_detached};
+use fs_core_format_toml::parse_toml;
 
 /// The most bytes of a plan.
 pub const MAX_PLAN: u64 = 64 * 1024;

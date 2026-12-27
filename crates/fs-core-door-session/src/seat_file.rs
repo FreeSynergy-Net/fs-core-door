@@ -19,9 +19,9 @@
 use std::path::{Path, PathBuf};
 
 use fs_core_contract::names::ParticipantName;
-#[cfg(test)]
-use fs_core_door_signing::parse_toml;
 use fs_core_door_signing::read_trusted_toml;
+#[cfg(test)]
+use fs_core_format_toml::parse_toml;
 use fs_core_os::PathFloor;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 use serde::Deserialize;

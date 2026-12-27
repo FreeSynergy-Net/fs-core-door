@@ -4,7 +4,8 @@
 
 use serde::Deserialize;
 
-use crate::{parse_toml, read_trusted_toml};
+use crate::read_trusted_toml;
+use fs_core_format_toml::parse_toml;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

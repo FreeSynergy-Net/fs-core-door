@@ -33,6 +33,9 @@ sha2 = "0.11"
 # `Ticks`: the stopwatch of the chain and the start time of a measured peer in the rows.
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
 
+# The one reader of TOML text that starts with its format key.
+fs-core-format-toml = { version = "0.1.0", registry = "freesynergy" }
+
 [dev-dependencies]
 tempfile = "3"
 # The in-memory adapters: TEST SUPPORT ONLY, never a normal dependency (the architecture row checks it).

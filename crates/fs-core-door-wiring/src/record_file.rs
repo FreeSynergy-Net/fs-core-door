@@ -24,9 +24,10 @@ use std::path::{Path, PathBuf};
 
 use fs_core_contract::Acting;
 use fs_core_contract::names::{HostName, ParticipantName};
-#[cfg(test)]
-use fs_core_door_signing::parse_toml;
 use fs_core_door_signing::read_trusted_toml;
+use fs_core_format_toml::TomlRefused;
+#[cfg(test)]
+use fs_core_format_toml::parse_toml;
 use fs_core_os::PathFloor;
 use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 use serde::Deserialize;
@@ -99,7 +100,7 @@ impl RecordFile {
     }
 
     pub(crate) fn load(path: &Path, floor: &PathFloor) -> Result<Self, RecordFileRefused> {
-        let whole = |e: fs_core_door_signing::TomlRefused| RecordFileRefused {
+        let whole = |e: TomlRefused| RecordFileRefused {
             line: 0,
             reason: e.reason,
         };
