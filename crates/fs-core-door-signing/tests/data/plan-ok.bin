@@ -1,3 +1,6 @@
 format = "fs-install-plan/1"
-plan_id = "00112233445566778899aabbccddeeff"
-file = "/var/cache/freesynergy/example.rpm"
+package = "tasks"
+version = "1.2.3"
+system = "rpm"
+digest = "0000000000000000000000000000000000000000000000000000000000000000"
+staged = "tasks-1.2.3.rpm"

@@ -95,7 +95,7 @@ fn a_plan_over_the_bound_is_refused_before_anything_is_trusted() {
 
 #[test]
 fn the_id_is_the_digest_of_the_bytes_so_no_key_of_the_file_names_it() {
-    // LATE_PLAN has no `plan_id` key at all: it passes under the digest of its own bytes and under nothing else
+    // any plan passes under the digest of its own bytes and under nothing else
     assert!(
         verifier()
             .verify(
@@ -110,11 +110,24 @@ fn the_id_is_the_digest_of_the_bytes_so_no_key_of_the_file_names_it() {
         reason(verifier().verify(&id_ok(), file(LATE_PLAN), &hex_of(LATE_SIG), now())),
         Reason::PlanId
     );
-    // the `plan_id` key inside OK_PLAN is nobody's id: the old literal id is refused
+    // an id that is some other digest is refused, whatever the file says
     let literal = PlanId::from_hex(&"00112233".repeat(8)).unwrap();
     assert_eq!(
         reason(verifier().verify(&literal, file(OK_PLAN), &hex_of(OK_SIG), now())),
         Reason::PlanId
+    );
+}
+
+#[test]
+fn the_shell_of_the_fixture_script_and_the_os_part_make_the_same_id() {
+    // `make-plan-fixtures.sh` writes the id with sha256sum over the domain word, a zero byte and the bytes
+    assert_eq!(
+        PlanId::of_plan(OK_PLAN).to_hex(),
+        include_str!("../../tests/data/plan-ok.id").trim()
+    );
+    assert_eq!(
+        PlanId::of_plan(OTHER_PLAN).to_hex(),
+        include_str!("../../tests/data/plan-other.id").trim()
     );
 }
 

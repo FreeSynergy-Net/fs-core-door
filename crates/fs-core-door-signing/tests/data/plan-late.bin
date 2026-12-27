@@ -1,2 +1,6 @@
 format = "fs-install-plan/1"
-file = "/var/cache/freesynergy/example.rpm"
+package = "notes"
+version = "0.1.0"
+system = "rpm"
+digest = "0000000000000000000000000000000000000000000000000000000000000000"
+staged = "notes-0.1.0.rpm"

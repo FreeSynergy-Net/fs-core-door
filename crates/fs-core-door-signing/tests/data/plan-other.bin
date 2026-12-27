@@ -1,3 +1,6 @@
 format = "fs-install-plan/1"
-plan_id = "ffeeddccbbaa99887766554433221100"
-file = "/var/cache/freesynergy/example.rpm"
+package = "people"
+version = "2.0.0"
+system = "rpm"
+digest = "0000000000000000000000000000000000000000000000000000000000000000"
+staged = "people-2.0.0.rpm"
