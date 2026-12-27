@@ -6,7 +6,7 @@
 use fs_core_os::PlanId;
 
 use super::support::{file, hex_of, keys, now};
-use crate::{KeyPlanVerifier, MAX_PLAN, PlanVerifier, Reason, TrustedKeys, content_id};
+use crate::{KeyPlanVerifier, MAX_PLAN, PlanVerifier, Reason, TrustedKeys};
 use std::time::Duration;
 
 const OK_PLAN: &[u8] = include_bytes!("../../tests/data/plan-ok.bin");
@@ -19,11 +19,11 @@ const KEY_P: &str = include_str!("../../tests/data/key-p.pub.hex");
 const PRINT_P: &str = include_str!("../../tests/data/plan-p.fingerprint");
 
 fn id_ok() -> PlanId {
-    content_id(OK_PLAN)
+    PlanId::of_plan(OK_PLAN)
 }
 
 fn id_other() -> PlanId {
-    content_id(OTHER_PLAN)
+    PlanId::of_plan(OTHER_PLAN)
 }
 
 fn keys_for(role: &str) -> TrustedKeys {
@@ -99,7 +99,7 @@ fn the_id_is_the_digest_of_the_bytes_so_no_key_of_the_file_names_it() {
     assert!(
         verifier()
             .verify(
-                &content_id(LATE_PLAN),
+                &PlanId::of_plan(LATE_PLAN),
                 file(LATE_PLAN),
                 &hex_of(LATE_SIG),
                 now()
@@ -120,8 +120,8 @@ fn the_id_is_the_digest_of_the_bytes_so_no_key_of_the_file_names_it() {
 
 #[test]
 fn the_id_of_two_different_plans_differs_and_the_id_of_the_same_bytes_is_the_same() {
-    assert_ne!(content_id(OK_PLAN), content_id(OTHER_PLAN));
-    assert_eq!(content_id(OK_PLAN), content_id(OK_PLAN));
+    assert_ne!(PlanId::of_plan(OK_PLAN), PlanId::of_plan(OTHER_PLAN));
+    assert_eq!(PlanId::of_plan(OK_PLAN), PlanId::of_plan(OK_PLAN));
 }
 
 #[test]

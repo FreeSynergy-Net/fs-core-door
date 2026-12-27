@@ -2,7 +2,7 @@
 //!
 //! Pattern: Port ([`PlanVerifier`]) with one adapter ([`KeyPlanVerifier`]) over [`verify_detached`]; the result is a typestate value
 //! ([`VerifiedPlan`]) whose bytes are the bytes that were hashed. The signature binds bytes only, so the plan id IS the digest of the
-//! signed bytes ([`content_id`]: SHA-256 over the domain word, a zero byte and the exact plan bytes; a TOML file whose first key is
+//! signed bytes (`PlanId::of_plan` of the OS part, the ONE definition: SHA-256 over the domain word, a zero byte and the exact plan bytes; a TOML file whose first key is
 //! `format = "fs-install-plan/1"`): a validly signed plan of another install has another digest and cannot be replayed under the id that
 //! was asked for. The id is not a field of the file, so no plan can name an id of its own choosing.
 
@@ -124,7 +124,8 @@ impl PlanVerifier for KeyPlanVerifier {
         if bytes.len() != length || again != digest {
             return Err(Refused::because(Reason::PlanChanged));
         }
-        if !has_format_first(&bytes) || !same_digest(content_id(&bytes).digest(), id.digest()) {
+        if !has_format_first(&bytes) || !same_digest(PlanId::of_plan(&bytes).digest(), id.digest())
+        {
             return Err(Refused::because(Reason::PlanId));
         }
         Ok(VerifiedPlan {
@@ -133,17 +134,6 @@ impl PlanVerifier for KeyPlanVerifier {
             fingerprint,
         })
     }
-}
-
-/// The id of a plan: the digest of its exact bytes under the domain word `fs-install-plan/1` and a zero byte. The package service makes
-/// the id of a plan it hands over with this function; the door recomputes it from the bytes it verified.
-#[must_use]
-pub fn content_id(bytes: &[u8]) -> PlanId {
-    let mut hasher = sha2::Sha256::new();
-    hasher.update(PLAN_FORMAT.as_bytes());
-    hasher.update([0]);
-    hasher.update(bytes);
-    PlanId::from_digest(Digest::from_bytes(hasher.finalize().into()))
 }
 
 /// Whether the verified bytes are TOML text whose first key is `format = "fs-install-plan/1"`; the other keys are the plan's own (the

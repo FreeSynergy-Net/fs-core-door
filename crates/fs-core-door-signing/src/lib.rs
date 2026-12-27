@@ -41,7 +41,7 @@ mod verify;
 mod tests;
 
 pub use keys::{MAX_KEY_BYTES, MAX_KEY_FILE, MAX_LINES, TrustedKeys};
-pub use plan::{KeyPlanVerifier, MAX_PLAN, PLAN_FORMAT, PlanVerifier, VerifiedPlan, content_id};
+pub use plan::{KeyPlanVerifier, MAX_PLAN, PLAN_FORMAT, PlanVerifier, VerifiedPlan};
 pub use proof::VerifiedFile;
 pub use refusal::{Reason, Refused};
 pub use role::Role;
