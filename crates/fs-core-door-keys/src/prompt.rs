@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crate::{Action, ReservedKeys};
+use crate::table::{Action, ReservedKeys};
 
 /// The two buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
