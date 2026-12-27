@@ -17,6 +17,7 @@ workspace = true
 pgp = { version = "=0.23.1", default-features = false }
 # The SHA-256 of the bytes that were hashed for the signature (`VerifiedFile::digest`).
 sha2 = "0.11"
+fs-core-value = { version = "0.3.0", registry = "freesynergy" }
 # The instant of the key file (`Utc`).
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
 # The one reader of the root-owned settings files of the door (typed, strict): foreign crates used unchanged, no default features.
@@ -29,3 +30,4 @@ fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 
 [dev-dependencies]
 tempfile = "3"
+serde = { version = "1", features = ["derive"] }

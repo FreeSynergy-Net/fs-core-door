@@ -6,7 +6,7 @@
 use fs_core_os::PlanId;
 
 use super::support::{file, hex_of, keys, now};
-use crate::{KeyPlanVerifier, MAX_PLAN, PlanVerifier, Reason, TrustedKeys};
+use crate::{KeyPlanVerifier, MAX_PLAN, PlanVerifier, Reason, TrustedKeys, content_id};
 use std::time::Duration;
 
 const OK_PLAN: &[u8] = include_bytes!("../../tests/data/plan-ok.bin");
@@ -19,11 +19,11 @@ const KEY_P: &str = include_str!("../../tests/data/key-p.pub.hex");
 const PRINT_P: &str = include_str!("../../tests/data/plan-p.fingerprint");
 
 fn id_ok() -> PlanId {
-    PlanId::from_hex("00112233445566778899aabbccddeeff").unwrap()
+    content_id(OK_PLAN)
 }
 
 fn id_other() -> PlanId {
-    PlanId::from_hex("ffeeddccbbaa99887766554433221100").unwrap()
+    content_id(OTHER_PLAN)
 }
 
 fn keys_for(role: &str) -> TrustedKeys {
@@ -54,7 +54,7 @@ fn a_plan_signed_by_the_plan_key_that_names_the_asked_id_passes_with_its_exact_b
 
 #[test]
 fn a_validly_signed_plan_of_another_install_is_refused_under_this_id() {
-    // the signature is good, the plan names the other id: a replay under the id of another install
+    // the signature is good, the digest of the plan is the other id: a replay under the id of another install
     assert_eq!(
         reason(verifier().verify(&id_ok(), file(OTHER_PLAN), &hex_of(OTHER_SIG), now())),
         Reason::PlanId
@@ -94,11 +94,34 @@ fn a_plan_over_the_bound_is_refused_before_anything_is_trusted() {
 }
 
 #[test]
-fn a_plan_without_a_plan_id_is_refused_even_when_validly_signed() {
+fn the_id_is_the_digest_of_the_bytes_so_no_key_of_the_file_names_it() {
+    // LATE_PLAN has no `plan_id` key at all: it passes under the digest of its own bytes and under nothing else
+    assert!(
+        verifier()
+            .verify(
+                &content_id(LATE_PLAN),
+                file(LATE_PLAN),
+                &hex_of(LATE_SIG),
+                now()
+            )
+            .is_ok()
+    );
     assert_eq!(
         reason(verifier().verify(&id_ok(), file(LATE_PLAN), &hex_of(LATE_SIG), now())),
         Reason::PlanId
     );
+    // the `plan_id` key inside OK_PLAN is nobody's id: the old literal id is refused
+    let literal = PlanId::from_hex(&"00112233".repeat(8)).unwrap();
+    assert_eq!(
+        reason(verifier().verify(&literal, file(OK_PLAN), &hex_of(OK_SIG), now())),
+        Reason::PlanId
+    );
+}
+
+#[test]
+fn the_id_of_two_different_plans_differs_and_the_id_of_the_same_bytes_is_the_same() {
+    assert_ne!(content_id(OK_PLAN), content_id(OTHER_PLAN));
+    assert_eq!(content_id(OK_PLAN), content_id(OK_PLAN));
 }
 
 #[test]

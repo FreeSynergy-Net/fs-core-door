@@ -1,14 +1,17 @@
 //! The port that judges the signed plan of an elevated install.
 //!
 //! Pattern: Port ([`PlanVerifier`]) with one adapter ([`KeyPlanVerifier`]) over [`verify_detached`]; the result is a typestate value
-//! ([`VerifiedPlan`]) whose bytes are the bytes that were hashed. The signature binds bytes only, so the plan carries its own id as the
-//! field `plan_id` (a TOML file whose first key is `format = "fs-install-plan/1"`): a validly signed plan of another install cannot be replayed under the id that was asked for.
+//! ([`VerifiedPlan`]) whose bytes are the bytes that were hashed. The signature binds bytes only, so the plan id IS the digest of the
+//! signed bytes ([`content_id`]: SHA-256 over the domain word, a zero byte and the exact plan bytes; a TOML file whose first key is
+//! `format = "fs-install-plan/1"`): a validly signed plan of another install has another digest and cannot be replayed under the id that
+//! was asked for. The id is not a field of the file, so no plan can name an id of its own choosing.
 
 use std::io::{Read, Seek};
 use std::time::Duration;
 
 use fs_core_os::PlanId;
 use fs_core_time::Utc;
+use fs_core_value::Digest;
 use sha2::Digest as _;
 
 use crate::refusal::Reason;
@@ -41,7 +44,7 @@ impl VerifiedPlan {
         self.id
     }
 
-    /// The verified bytes of the plan, with its `format` and `plan_id` fields.
+    /// The verified bytes of the plan (a TOML file whose first key is `format`); the plan's own typed struct reads them.
     #[must_use]
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
@@ -121,7 +124,7 @@ impl PlanVerifier for KeyPlanVerifier {
         if bytes.len() != length || again != digest {
             return Err(Refused::because(Reason::PlanChanged));
         }
-        if plan_id_of(&bytes).as_deref() != Some(id.to_hex().as_str()) {
+        if !has_format_first(&bytes) || !same_digest(content_id(&bytes).digest(), id.digest()) {
             return Err(Refused::because(Reason::PlanId));
         }
         Ok(VerifiedPlan {
@@ -132,10 +135,29 @@ impl PlanVerifier for KeyPlanVerifier {
     }
 }
 
-/// The `plan_id` of the verified bytes: they must be TOML text whose first key is `format = "fs-install-plan/1"`; the id is the string
-/// field `plan_id`. The other fields are the plan's own (the helper reads them with its own typed struct from the same verified bytes).
-fn plan_id_of(bytes: &[u8]) -> Option<String> {
-    let text = std::str::from_utf8(bytes).ok()?;
-    let table: toml::Table = parse_toml(text, PLAN_FORMAT).ok()?;
-    table.get("plan_id")?.as_str().map(str::to_owned)
+/// The id of a plan: the digest of its exact bytes under the domain word `fs-install-plan/1` and a zero byte. The package service makes
+/// the id of a plan it hands over with this function; the door recomputes it from the bytes it verified.
+#[must_use]
+pub fn content_id(bytes: &[u8]) -> PlanId {
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(PLAN_FORMAT.as_bytes());
+    hasher.update([0]);
+    hasher.update(bytes);
+    PlanId::from_digest(Digest::from_bytes(hasher.finalize().into()))
+}
+
+/// Whether the verified bytes are TOML text whose first key is `format = "fs-install-plan/1"`; the other keys are the plan's own (the
+/// helper reads them with its own typed struct from the same verified bytes).
+fn has_format_first(bytes: &[u8]) -> bool {
+    std::str::from_utf8(bytes)
+        .is_ok_and(|text| parse_toml::<toml::Table>(text, PLAN_FORMAT).is_ok())
+}
+
+/// Equality of two digests that does not stop at the first byte that differs.
+fn same_digest(left: &Digest, right: &Digest) -> bool {
+    left.as_bytes()
+        .iter()
+        .zip(right.as_bytes())
+        .fold(0_u8, |seen, (a, b)| seen | (a ^ b))
+        == 0
 }
