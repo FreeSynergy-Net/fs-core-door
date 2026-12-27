@@ -22,6 +22,8 @@ mod book;
 mod decider;
 #[cfg(unix)]
 mod epoch;
+#[cfg(unix)]
+mod epoch_request;
 mod floor;
 mod image;
 #[cfg(unix)]
@@ -37,6 +39,8 @@ pub use book::SeatBook;
 pub use decider::{BootWatch, ChainDecider};
 #[cfg(unix)]
 pub use epoch::{EpochRaiser, EpochSink, RecordWatch, Reloaded};
+#[cfg(unix)]
+pub use epoch_request::{EpochAudit, EpochReason, EpochRequests, NotRaised};
 pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
