@@ -4,6 +4,7 @@
 //! it only under `[dev-dependencies]`, and an architecture row of that crate checks it.
 
 mod door;
+mod golden;
 mod images;
 mod records;
 mod registry;
@@ -11,6 +12,7 @@ mod rights;
 mod stop;
 
 pub use door::TestDoor;
+pub use golden::{golden_list_frame, verify_golden_list_frame};
 pub use images::FixedImage;
 pub use records::InMemoryRecords;
 pub use registry::TestRegistry;

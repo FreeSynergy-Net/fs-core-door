@@ -73,3 +73,14 @@ fn a_stamp_made_before_an_epoch_raise_is_refused_afterwards() {
             .is_ok()
     );
 }
+
+#[test]
+fn the_golden_list_frame_verifies_and_its_command_has_the_list_in_order() {
+    use fs_core_command::Param;
+    let frame = fs_core_door_wiring_kit::golden_list_frame();
+    let command = fs_core_door_wiring_kit::verify_golden_list_frame(&frame).unwrap();
+    let Some((_, Param::List(tags))) = command.params().first() else {
+        panic!("the list is the first parameter by name order");
+    };
+    assert_eq!(tags.items(), ["b", "a", "c d"]);
+}
