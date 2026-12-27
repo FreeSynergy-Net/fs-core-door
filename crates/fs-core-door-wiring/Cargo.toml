@@ -34,6 +34,8 @@ sha2 = "0.11"
 fs-core-time = { version = "0.3.0", registry = "freesynergy" }
 
 # The one reader of TOML text that starts with its format key.
+# The typed install plan: the door reads the plan itself.
+fs-core-install-plan = { version = "0.1.0", registry = "freesynergy" }
 fs-core-format-toml = { version = "0.1.0", registry = "freesynergy" }
 
 [dev-dependencies]

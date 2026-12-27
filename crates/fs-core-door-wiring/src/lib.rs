@@ -28,6 +28,8 @@ mod floor;
 mod image;
 #[cfg(unix)]
 mod peer_images;
+#[cfg(unix)]
+mod plan_reader;
 mod record;
 #[cfg(unix)]
 mod record_file;
@@ -45,6 +47,8 @@ pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
 pub use peer_images::NodePeerImages;
+#[cfg(unix)]
+pub use plan_reader::InstalledPlanReader;
 pub use record::{RecordsError, SeatClasses, SeatRecord, SeatRecords};
 #[cfg(unix)]
 pub use record_file::{MAX_RECORD_FILE, MAX_RECORDS, RecordFile, RecordFileRefused};

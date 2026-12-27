@@ -29,6 +29,8 @@ fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 # `open` with the link not followed.
 
 # The one reader of TOML text that starts with its format key.
+# The one name of the plan format.
+fs-core-install-plan = { version = "0.1.0", registry = "freesynergy" }
 fs-core-format-toml = { version = "0.1.0", registry = "freesynergy" }
 
 [dev-dependencies]

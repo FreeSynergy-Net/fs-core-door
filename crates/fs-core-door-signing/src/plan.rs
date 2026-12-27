@@ -16,12 +16,10 @@ use sha2::Digest as _;
 use crate::refusal::Reason;
 use crate::{Limits, Refused, Role, TrustedKeys, verify_detached};
 use fs_core_format_toml::parse_toml;
+use fs_core_install_plan::PLAN_FORMAT;
 
 /// The most bytes of a plan.
 pub const MAX_PLAN: u64 = 64 * 1024;
-
-/// The format key of a signed plan.
-pub const PLAN_FORMAT: &str = "fs-install-plan/1";
 
 /// The time for reading a plan (it is small: this only stops a read that never returns).
 const READ_TIME: Duration = Duration::from_secs(5);
