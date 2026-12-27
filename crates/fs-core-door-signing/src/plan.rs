@@ -12,6 +12,7 @@ use fs_core_time::Utc;
 use sha2::Digest as _;
 
 use crate::refusal::Reason;
+use crate::trusted_toml::parse_toml;
 use crate::{Limits, Refused, Role, TrustedKeys, verify_detached};
 
 /// The most bytes of a plan.
@@ -135,13 +136,6 @@ impl PlanVerifier for KeyPlanVerifier {
 /// field `plan_id`. The other fields are the plan's own (the helper reads them with its own typed struct from the same verified bytes).
 fn plan_id_of(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok()?;
-    let first = text
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with('#'))?;
-    if first != format!("format = \"{PLAN_FORMAT}\"") {
-        return None;
-    }
-    let table: toml::Table = toml::from_str(text).ok()?;
+    let table: toml::Table = parse_toml(text, PLAN_FORMAT).ok()?;
     table.get("plan_id")?.as_str().map(str::to_owned)
 }
