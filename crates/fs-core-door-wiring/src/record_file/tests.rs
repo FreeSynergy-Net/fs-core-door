@@ -5,6 +5,7 @@
 use std::fmt::Write as _;
 
 use super::{MAX_RECORDS, RecordFile};
+use crate::SeatClasses as _;
 use crate::{ImageId, SeatRecords as _};
 use fs_core_contract::Acting;
 
@@ -203,4 +204,19 @@ fn the_digest_of_the_same_content_is_the_same_whatever_reads_it() {
     let loaded = RecordFile::parse(&text).unwrap();
     let again = RecordFile::parse(&text).unwrap();
     assert_eq!(loaded.digest(), again.digest());
+}
+
+#[test]
+fn a_host_asks_in_which_way_a_seat_acts_by_its_actor_and_an_unknown_actor_has_no_answer() {
+    let file = RecordFile::parse(&good()).unwrap();
+    let ai = fs_core_value::Reference::parse(AI).unwrap();
+    assert_eq!(file.acting_of(&ai), Ok(Some(Acting::Ai)));
+    let person = fs_core_value::Reference::parse(PERSON).unwrap();
+    assert_eq!(file.acting_of(&person), Ok(Some(Acting::Person)));
+    let machine =
+        fs_core_value::Reference::parse("urn:uuid:00000000-0000-4000-8000-000000000003").unwrap();
+    assert_eq!(file.acting_of(&machine), Ok(Some(Acting::Machine)));
+    let stranger =
+        fs_core_value::Reference::parse("urn:uuid:00000000-0000-4000-8000-0000000000ff").unwrap();
+    assert_eq!(file.acting_of(&stranger), Ok(None));
 }

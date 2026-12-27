@@ -11,7 +11,9 @@ use fs_core_door_client::SignedEpoch;
 use fs_core_door_service::{MintError, Minter};
 use fs_core_os::PathFloor;
 
-use crate::{ImageId, RecordFile, RecordsError, SeatRecord, SeatRecords};
+use crate::{ImageId, RecordFile, RecordsError, SeatClasses, SeatRecord, SeatRecords};
+use fs_core_contract::Acting;
+use fs_core_value::Reference;
 
 /// Whatever raises the rights epoch of the door and gives the signed event to announce.
 pub trait EpochRaiser: Send + Sync {
@@ -123,6 +125,16 @@ impl<'a> RecordWatch<'a> {
                 Err(error)
             }
         }
+    }
+}
+
+impl SeatClasses for RecordWatch<'_> {
+    fn acting_of(&self, caller: &Reference) -> Result<Option<Acting>, RecordsError> {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .file
+            .acting_of(caller)
     }
 }
 

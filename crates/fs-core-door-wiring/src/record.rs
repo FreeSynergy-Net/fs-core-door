@@ -60,3 +60,14 @@ pub trait SeatRecords {
     /// [`RecordsError`] when the store cannot be read.
     fn takes_person_input(&self, image: &ImageId) -> Result<bool, RecordsError>;
 }
+
+/// The kind of a seat by its actor reference, READ-ONLY: a host that must refuse a seat of the wrong kind at a write (a workflow step
+/// may only name a MACHINE seat) asks here, never the body of the call. Only the door's own seat records answer.
+pub trait SeatClasses {
+    /// In which way the seat whose actor is `caller` acts; `None` when no record names this actor (the host refuses what it cannot
+    /// classify).
+    ///
+    /// # Errors
+    /// [`RecordsError`] when the store cannot be read.
+    fn acting_of(&self, caller: &Reference) -> Result<Option<Acting>, RecordsError>;
+}

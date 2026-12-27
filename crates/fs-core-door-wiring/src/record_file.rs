@@ -33,7 +33,7 @@ use fs_core_value::{CheckedName as _, PartyKind, PersonRef, Reference};
 use serde::Deserialize;
 use sha2::Digest as _;
 
-use crate::{ImageId, RecordsError, SeatRecord, SeatRecords};
+use crate::{ImageId, RecordsError, SeatClasses, SeatRecord, SeatRecords};
 
 /// The longest record file, in bytes.
 pub const MAX_RECORD_FILE: u64 = 256 * 1024;
@@ -259,6 +259,16 @@ fn digest_of(raw: &Raw) -> [u8; 32] {
         hasher.update([u8::from(r.person_input)]);
     }
     hasher.finalize().into()
+}
+
+impl SeatClasses for RecordFile {
+    fn acting_of(&self, caller: &Reference) -> Result<Option<Acting>, RecordsError> {
+        Ok(self
+            .rows
+            .iter()
+            .find(|(r, _)| r.caller == *caller)
+            .map(|(r, _)| r.acting))
+    }
 }
 
 impl SeatRecords for RecordFile {
