@@ -11,14 +11,19 @@
 //!
 //! Rules the table carries: (1) a chord is reserved always; (2) every key combination with a reserved modifier is reserved; (3) while a
 //! consent prompt is up, the keys of the prompt are the prompt's and EVERY other shortcut is reserved too, so nothing can answer the
-//! prompt or race it.
+//! prompt or race it; (4) Enter activates the FOCUSED button (the focus starts on Deny), the Accept button arms only a guard time after
+//! the prompt is fully drawn, a key already down or a repeat never answers, and Escape denies at once ([`Prompt`]).
 
 #![deny(missing_docs)]
 #![warn(clippy::pedantic)]
 
 use std::sync::OnceLock;
+use std::time::Duration;
+
+mod prompt;
 
 use fs_core_format_toml::parse_toml;
+pub use prompt::{Focus, KeyPress, Outcome, Prompt};
 use serde::Deserialize;
 
 /// The format key of the table file.
@@ -36,7 +41,14 @@ struct Raw {
     format: String,
     chord: Vec<RawChord>,
     prompt: Vec<RawPrompt>,
+    guard: RawGuard,
     modifier: Vec<RawModifier>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawGuard {
+    arm_after_ms: u64,
 }
 
 #[derive(Deserialize)]
@@ -49,7 +61,7 @@ struct RawChord {
 #[serde(deny_unknown_fields)]
 struct RawPrompt {
     key: String,
-    answer: String,
+    action: String,
 }
 
 #[derive(Deserialize)]
@@ -58,15 +70,22 @@ struct RawModifier {
     name: String,
 }
 
-/// What a key of the consent prompt answers.
+/// What a key of the consent prompt does.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Answer {
-    /// The person accepts.
-    Accept,
-    /// The person denies.
+pub enum Action {
+    /// Activates the focused button (accept only when it is the armed Accept button).
+    ActivateFocused,
+    /// Denies at once.
     Deny,
+    /// Moves the focus to the next button.
+    FocusNext,
+    /// Moves the focus to the previous button.
+    FocusPrevious,
 }
+
+/// The shortest and the longest guard time the table may name.
+pub const GUARD_BOUNDS_MS: std::ops::RangeInclusive<u64> = 300..=5000;
 
 /// The table could not be read or does not hold the rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +98,8 @@ pub struct TableRefused {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReservedKeys {
     chords: Vec<String>,
-    prompt: Vec<(String, Answer)>,
+    prompt: Vec<(String, Action)>,
+    arm_after: Duration,
     modifiers: Vec<String>,
 }
 
@@ -156,16 +176,22 @@ impl ReservedKeys {
             if !is_spelled(&p.key) {
                 return Err(refuse("a prompt key is not in the one spelling"));
             }
-            let answer = match p.answer.as_str() {
-                "accept" => Answer::Accept,
-                "deny" => Answer::Deny,
-                _ => return Err(refuse("an unknown answer")),
+            let action = match p.action.as_str() {
+                "activate-focused" => Action::ActivateFocused,
+                "deny" => Action::Deny,
+                "focus-next" => Action::FocusNext,
+                "focus-previous" => Action::FocusPrevious,
+                _ => return Err(refuse("an unknown action")),
             };
-            prompt.push((p.key, answer));
+            prompt.push((p.key, action));
+        }
+        if !GUARD_BOUNDS_MS.contains(&raw.guard.arm_after_ms) {
+            return Err(refuse("the guard time is outside its bounds"));
         }
         Ok(Self {
             chords,
             prompt,
+            arm_after: Duration::from_millis(raw.guard.arm_after_ms),
             modifiers,
         })
     }
@@ -182,13 +208,19 @@ impl ReservedKeys {
         &self.modifiers
     }
 
-    /// What the key answers while a consent prompt is up; `None` for a key that is not a key of the prompt.
+    /// How long after the prompt is fully drawn the Accept button arms.
     #[must_use]
-    pub fn prompt_answer(&self, key: &str) -> Option<Answer> {
+    pub const fn arm_after(&self) -> Duration {
+        self.arm_after
+    }
+
+    /// What the key does while a consent prompt is up; `None` for a key that is not a key of the prompt.
+    #[must_use]
+    pub fn prompt_action(&self, key: &str) -> Option<Action> {
         self.prompt
             .iter()
             .find(|(own, _)| own == key)
-            .map(|(_, answer)| *answer)
+            .map(|(_, action)| *action)
     }
 
     /// Whether `key` (in the one spelling) is reserved when NO prompt is up: a chord of the table, or a combination with a reserved

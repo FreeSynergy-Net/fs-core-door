@@ -11,14 +11,35 @@ key = "ctrl-alt-backspace"
 [[chord]]
 key = "ctrl-alt-escape"
 
-# The keys of the consent prompt: while a prompt of the trusted layer is up, these two are the prompt's own.
+# The keys of the consent prompt: while a prompt of the trusted layer is up, these are the prompt's own and every other shortcut is held
+# back. Enter does NOT accept: it activates the focused button, and the focus starts on Deny. Escape denies at once.
 [[prompt]]
 key = "enter"
-answer = "accept"
+action = "activate-focused"
 
 [[prompt]]
 key = "escape"
-answer = "deny"
+action = "deny"
+
+[[prompt]]
+key = "tab"
+action = "focus-next"
+
+[[prompt]]
+key = "shift-tab"
+action = "focus-previous"
+
+[[prompt]]
+key = "arrow-right"
+action = "focus-next"
+
+[[prompt]]
+key = "arrow-left"
+action = "focus-previous"
+
+# The Accept button arms only this long after the prompt is fully drawn (milliseconds; the table is refused outside 300..=5000).
+[guard]
+arm_after_ms = 750
 
 # Every combination that has this modifier is the operating system's.
 [[modifier]]
