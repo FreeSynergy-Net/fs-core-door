@@ -21,6 +21,8 @@ use fs_core_value::PersonRef;
 use crate::epochs::Epochs;
 use crate::refusal::LoginNeeded;
 use crate::seats::AiSeats;
+use fs_core_door_guard::StopGuard;
+
 use crate::switches::Switches;
 
 /// The longest an AI session may live, whatever a setting says (the ceiling lives in code and can only be lowered).
@@ -78,8 +80,11 @@ pub struct Parts<'a> {
     pub seats: &'a dyn AiSeats,
     /// The epochs of the seats.
     pub epochs: &'a Epochs<'a>,
-    /// The two live switches.
+    /// The live switch of the access of AIs.
     pub switches: &'a dyn Switches,
+    /// The ONE stop state of the door: while the seats are held back (the stop is pulled, or its state is unreadable or old) no AI
+    /// session opens and none answers.
+    pub stop: &'a StopGuard,
     /// The boot clock (the boot id and the ticks of ONE look).
     pub clock: &'a dyn TicksSource,
     /// The lifetime of the setting.
@@ -138,9 +143,9 @@ pub struct SessionBook {
 }
 
 /// The switches are read live; a switch that cannot be read is "closed".
-fn switches_open(switches: &dyn Switches) -> Result<(), LoginNeeded> {
-    match (switches.mcp_enabled(), switches.stop_ai()) {
-        (Ok(true), Ok(false)) => Ok(()),
+fn switches_open(switches: &dyn Switches, stop: &StopGuard) -> Result<(), LoginNeeded> {
+    match switches.mcp_enabled() {
+        Ok(true) if !stop.seats_held() => Ok(()),
         _ => Err(LoginNeeded),
     }
 }
@@ -159,7 +164,7 @@ impl SessionBook {
     /// the seat's, an unreadable store, no boot clock.
     pub fn login(&mut self, ask: &Login, parts: &Parts<'_>) -> Result<(), LoginNeeded> {
         self.sessions.remove(&ask.connection);
-        switches_open(parts.switches)?;
+        switches_open(parts.switches, parts.stop)?;
         let seat = parts
             .seats
             .seat(ask.peer.uid, &ask.name)
@@ -216,7 +221,7 @@ impl SessionBook {
         if &session.peer != peer {
             return Err(LoginNeeded);
         }
-        switches_open(parts.switches)?;
+        switches_open(parts.switches, parts.stop)?;
         let (boot, now) = parts.clock.read().ok_or(LoginNeeded)?;
         if boot != session.boot || now >= session.ends {
             return Err(LoginNeeded);

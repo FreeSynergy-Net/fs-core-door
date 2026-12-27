@@ -11,7 +11,6 @@ use std::time::Duration;
 
 use fs_core_os::PlanId;
 use fs_core_time::Utc;
-use fs_core_value::Digest;
 use sha2::Digest as _;
 
 use crate::refusal::Reason;
@@ -124,8 +123,7 @@ impl PlanVerifier for KeyPlanVerifier {
         if bytes.len() != length || again != digest {
             return Err(Refused::because(Reason::PlanChanged));
         }
-        if !has_format_first(&bytes) || !same_digest(PlanId::of_plan(&bytes).digest(), id.digest())
-        {
+        if !has_format_first(&bytes) || PlanId::of_plan(&bytes).digest() != id.digest() {
             return Err(Refused::because(Reason::PlanId));
         }
         Ok(VerifiedPlan {
@@ -141,13 +139,4 @@ impl PlanVerifier for KeyPlanVerifier {
 fn has_format_first(bytes: &[u8]) -> bool {
     std::str::from_utf8(bytes)
         .is_ok_and(|text| parse_toml::<toml::Table>(text, PLAN_FORMAT).is_ok())
-}
-
-/// Equality of two digests that does not stop at the first byte that differs.
-fn same_digest(left: &Digest, right: &Digest) -> bool {
-    left.as_bytes()
-        .iter()
-        .zip(right.as_bytes())
-        .fold(0_u8, |seen, (a, b)| seen | (a ^ b))
-        == 0
 }

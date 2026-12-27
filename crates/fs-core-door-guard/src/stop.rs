@@ -75,6 +75,19 @@ impl StopGuard {
         }
     }
 
+    /// Whether the seats (AI and machine) are held back now, for either scope: a stop that is pulled, a state that cannot be read or one
+    /// that is older than the ceiling all say yes (fail closed). The AI session book asks this at every login and every check, so there
+    /// is ONE stop state and no second switch.
+    #[must_use]
+    pub fn seats_held(&self) -> bool {
+        match self.source.reading() {
+            Ok(reading) => {
+                reading.age > self.ceiling || matches!(reading.state, StopState::Stopped(_))
+            }
+            Err(StopUnreadable) => true,
+        }
+    }
+
     /// Whether the step may go on.
     ///
     /// # Errors

@@ -1,7 +1,8 @@
-//! The two switches an AI session depends on, read LIVE.
+//! The switch an AI session depends on, read LIVE.
 //!
-//! Pattern: Port (read-only). `fs.mcp.enabled` is a human-only setting, "STOP AI" is the user's emergency switch; both are read at
-//! every login and at every check, never cached in a session, so the switch takes effect on the next call.
+//! Pattern: Port (read-only). `fs.mcp.enabled` is a human-only setting, read at every login and at every check, never cached in a
+//! session, so the switch takes effect on the next call. The emergency stop is NOT a switch here: it is the one stop state of the door
+//! (`fs_core_door_guard::StopGuard::seats_held`), so there is no second path.
 
 /// A switch could not be read: the answer is "closed".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,10 +15,4 @@ pub trait Switches {
     /// # Errors
     /// [`SwitchesFailure`] when it cannot be read.
     fn mcp_enabled(&self) -> Result<bool, SwitchesFailure>;
-
-    /// Whether "STOP AI" is pulled (no AI seat answers at all).
-    ///
-    /// # Errors
-    /// [`SwitchesFailure`] when it cannot be read.
-    fn stop_ai(&self) -> Result<bool, SwitchesFailure>;
 }

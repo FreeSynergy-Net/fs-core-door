@@ -92,7 +92,7 @@ fn the_switches_are_read_live_and_a_switch_that_cannot_be_read_is_closed() {
     let mut book = SessionBook::new();
     book.login(&ask(1, "claude-strategy"), &w.parts(&epochs))
         .unwrap();
-    w.switches.stop.set(Ok(true));
+    *w.stop_state.lock().unwrap() = Stop::Pulled;
     assert!(
         book.check(&connection(1), &peer(4242), &w.parts(&epochs))
             .is_err(),
@@ -102,7 +102,7 @@ fn the_switches_are_read_live_and_a_switch_that_cannot_be_read_is_closed() {
         book.login(&ask(2, "claude-strategy"), &w.parts(&epochs)),
         Err(LoginNeeded)
     );
-    w.switches.stop.set(Ok(false));
+    *w.stop_state.lock().unwrap() = Stop::Open;
     assert!(
         book.check(&connection(1), &peer(4242), &w.parts(&epochs))
             .is_ok(),
@@ -121,7 +121,7 @@ fn the_switches_are_read_live_and_a_switch_that_cannot_be_read_is_closed() {
         "unreadable"
     );
     w.switches.mcp.set(Ok(true));
-    w.switches.stop.set(Err(SwitchesFailure));
+    *w.stop_state.lock().unwrap() = Stop::Unreadable;
     assert_eq!(
         book.login(&ask(3, "claude-strategy"), &w.parts(&epochs)),
         Err(LoginNeeded)

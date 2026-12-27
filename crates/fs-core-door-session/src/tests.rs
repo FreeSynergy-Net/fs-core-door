@@ -2,14 +2,17 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fs_core_contract::names::ParticipantName;
 use fs_core_contract::{ConnectionId, PeerFacts};
+use fs_core_door_guard::{
+    Capability, StopGuard, StopReading, StopScope, StopSource, StopState, StopUnreadable,
+};
 use fs_core_time::{BootId, Ticks, TicksSource};
-use fs_core_value::{PartyKind, PersonRef, Reference};
+use fs_core_value::{CheckedName, CommandWord, ModuleName, PartyKind, PersonRef, Reference};
 
 use crate::{
     AI_CEILING, AiSeat, AiSeats, EpochStore, Epochs, LOGIN_NEEDED, Lifetime, Login, LoginNeeded,
@@ -89,16 +92,37 @@ impl EpochStore for Store {
 
 struct Switch {
     mcp: Cell<Result<bool, SwitchesFailure>>,
-    stop: Cell<Result<bool, SwitchesFailure>>,
+}
+
+/// The stop state of the door as a row sets it: open, pulled for the seats, or unreadable.
+#[derive(Clone, Copy)]
+enum Stop {
+    Open,
+    Pulled,
+    Unreadable,
+}
+
+struct StopCell(Arc<Mutex<Stop>>);
+
+impl StopSource for StopCell {
+    fn reading(&self) -> Result<StopReading, StopUnreadable> {
+        match *self.0.lock().unwrap() {
+            Stop::Open => Ok(StopReading {
+                state: StopState::Open,
+                age: Duration::ZERO,
+            }),
+            Stop::Pulled => Ok(StopReading {
+                state: StopState::Stopped(StopScope::Seats),
+                age: Duration::ZERO,
+            }),
+            Stop::Unreadable => Err(StopUnreadable),
+        }
+    }
 }
 
 impl Switches for Switch {
     fn mcp_enabled(&self) -> Result<bool, SwitchesFailure> {
         self.mcp.get()
-    }
-
-    fn stop_ai(&self) -> Result<bool, SwitchesFailure> {
-        self.stop.get()
     }
 }
 
@@ -138,11 +162,21 @@ struct World {
     seats: Seats,
     store: Store,
     switches: Switch,
+    stop_state: Arc<Mutex<Stop>>,
+    stop: StopGuard,
     clock: Clock,
     lifetime: Lifetime,
 }
 
+fn reopen_word() -> Capability {
+    Capability::new(
+        ModuleName::parse("fs-module-guard").unwrap(),
+        CommandWord::parse("reopen").unwrap(),
+    )
+}
+
 fn world() -> World {
+    let stop_state = Arc::new(Mutex::new(Stop::Open));
     World {
         seats: Seats {
             list: vec![
@@ -173,8 +207,13 @@ fn world() -> World {
         store: Store::default(),
         switches: Switch {
             mcp: Cell::new(Ok(true)),
-            stop: Cell::new(Ok(false)),
         },
+        stop: StopGuard::new(
+            Box::new(StopCell(Arc::clone(&stop_state))),
+            reopen_word(),
+            Duration::from_secs(3),
+        ),
+        stop_state,
         clock: Clock {
             boot: Mutex::new(BootId::parse("boot-1").unwrap()),
             millis: AtomicU64::new(100_000),
@@ -190,6 +229,7 @@ impl World {
             seats: &self.seats,
             epochs,
             switches: &self.switches,
+            stop: &self.stop,
             clock: &self.clock,
             lifetime: self.lifetime,
         }
