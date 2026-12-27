@@ -27,3 +27,4 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 [dev-dependencies]
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+fs-core-command = { version = "0.3.0", registry = "freesynergy" }
