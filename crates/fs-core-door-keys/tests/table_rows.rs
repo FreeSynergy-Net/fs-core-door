@@ -188,11 +188,11 @@ fn tab_then_enter_accepts_only_after_the_guard_time_and_never_on_a_repeat_or_a_h
         "a key already down never answers"
     );
     assert_eq!(
-        prompt.press(&press("enter"), at(1749)),
+        prompt.press(&press("enter"), at(1849)),
         Outcome::Nothing,
-        "one millisecond short"
+        "one millisecond short of the guard from the moment Accept got the focus"
     );
-    assert_eq!(prompt.press(&press("enter"), at(1750)), Outcome::Accepted);
+    assert_eq!(prompt.press(&press("enter"), at(1850)), Outcome::Accepted);
 }
 
 #[test]
@@ -234,4 +234,26 @@ fn a_table_that_is_malformed_or_smaller_than_the_rules_is_refused_as_a_whole() {
     ] {
         assert!(ReservedKeys::read(&text).is_err(), "{why}");
     }
+}
+
+#[test]
+fn the_guard_starts_again_every_time_accept_gets_the_focus() {
+    let mut prompt = Prompt::drawn(ReservedKeys::builtin(), at(0));
+    // long after the prompt was drawn, Tab then an immediate Enter must not accept
+    assert_eq!(
+        prompt.press(&press("tab"), at(10_000)),
+        Outcome::Moved(Focus::Accept)
+    );
+    assert_eq!(prompt.press(&press("enter"), at(10_001)), Outcome::Nothing);
+    assert_eq!(prompt.press(&press("enter"), at(10_750)), Outcome::Accepted);
+    // leave and come back: the guard starts again
+    assert_eq!(
+        prompt.press(&press("shift-tab"), at(11_000)),
+        Outcome::Moved(Focus::Deny)
+    );
+    assert_eq!(
+        prompt.press(&press("tab"), at(11_001)),
+        Outcome::Moved(Focus::Accept)
+    );
+    assert_eq!(prompt.press(&press("enter"), at(11_002)), Outcome::Nothing);
 }

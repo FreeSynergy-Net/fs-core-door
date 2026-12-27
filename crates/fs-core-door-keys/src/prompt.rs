@@ -1,7 +1,7 @@
 //! The consent prompt as a pure state machine: what a key does while the prompt is up.
 //!
 //! Pattern: State over the one key table. The focus starts on Deny. Enter activates the focused button. The Accept button arms only a
-//! guard time after the prompt is fully drawn; a key that was already down when the prompt appeared, and any repeat, never answers. Escape
+//! guard time after the prompt is fully drawn AND after the focus last moved onto it; a key that was already down when the prompt appeared, and any repeat, never answers. Escape
 //! denies at once (denying is always safe). Every key that is not a key of the table does nothing here (the compositor holds it back).
 
 use std::time::Duration;
@@ -45,7 +45,8 @@ pub enum Outcome {
 #[derive(Debug)]
 pub struct Prompt<'t> {
     table: &'t ReservedKeys,
-    drawn_at: Duration,
+    /// When the guard time of the Accept button started: the moment the prompt was drawn, or the last moment the focus moved onto Accept.
+    guard_from: Duration,
     focus: Focus,
 }
 
@@ -55,7 +56,7 @@ impl<'t> Prompt<'t> {
     pub const fn drawn(table: &'t ReservedKeys, drawn_at: Duration) -> Self {
         Self {
             table,
-            drawn_at,
+            guard_from: drawn_at,
             focus: Focus::Deny,
         }
     }
@@ -67,7 +68,7 @@ impl<'t> Prompt<'t> {
     }
 
     fn armed(&self, now: Duration) -> bool {
-        now.saturating_sub(self.drawn_at) >= self.table.arm_after()
+        now.saturating_sub(self.guard_from) >= self.table.arm_after()
     }
 
     /// A pointer press on a button at `now`, with the same guard as the keys: the Accept button answers only when armed and when the press
@@ -90,7 +91,11 @@ impl<'t> Prompt<'t> {
             Action::FocusNext | Action::FocusPrevious => {
                 // two buttons: next and previous both go to the other one
                 self.focus = match self.focus {
-                    Focus::Deny => Focus::Accept,
+                    Focus::Deny => {
+                        // the guard starts again every time Accept gets the focus: Tab then Enter cannot accept at once
+                        self.guard_from = now;
+                        Focus::Accept
+                    }
                     Focus::Accept => Focus::Deny,
                 };
                 Outcome::Moved(self.focus)

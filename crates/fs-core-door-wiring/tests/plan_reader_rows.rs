@@ -1,18 +1,28 @@
 //! Rows of the door's plan reader: a plan of the one format gives its typed view, anything else gives none.
 //!
-//! Pattern: Test rows over a plan written by `PlanDraft` of the plan crate (the one writer).
+//! Pattern: Test rows over a plan written by `PlanDraft` of the plan crate (the one writer); the refusals change that text.
 
 #![cfg(unix)]
 
 use fs_core_door_service::PlanReader;
 use fs_core_door_wiring::InstalledPlanReader;
+use fs_core_install_plan::{PlanDraft, StagedDigest, StagedName};
+use fs_core_os::{PackageSystemName, RepoId};
+use fs_core_value::{CheckedName as _, PackageName, Version};
 
 const DIGEST: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
+/// The plan as the one writer renders it (never hand text).
 fn plan_text() -> String {
-    format!(
-        "format = \"fs-install-plan/1\"\npackage = \"tasks\"\nversion = \"1.2.3\"\nsystem = \"rpm\"\nsource = \"repo-a\"\ndigest = \"{DIGEST}\"\nstaged = \"tasks-1.2.3.rpm\"\n"
-    )
+    let draft = PlanDraft::new(
+        PackageName::parse("tasks").unwrap(),
+        Version::parse("1.2.3").unwrap(),
+        PackageSystemName::parse("rpm").unwrap(),
+        RepoId::parse("repo-a").unwrap(),
+        StagedDigest::from_hex(DIGEST).unwrap(),
+        StagedName::parse("tasks-1.2.3.rpm").unwrap(),
+    );
+    String::from_utf8(draft.render().unwrap().bytes().to_vec()).unwrap()
 }
 
 #[test]
