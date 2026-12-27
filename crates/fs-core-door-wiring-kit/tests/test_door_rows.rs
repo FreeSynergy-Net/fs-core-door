@@ -36,3 +36,40 @@ fn a_changed_byte_is_refused_by_the_real_client() {
             .is_err()
     );
 }
+
+#[test]
+fn a_verified_stamp_may_write_only_after_the_door_epoch_was_heard() {
+    let dir = private();
+    let door = TestDoor::new(dir.path(), "host-x").unwrap();
+    let stamp = door.stamp_for("person:a").unwrap();
+    let before = door
+        .client()
+        .verify(&TestDoor::facts(), Some(&stamp))
+        .unwrap();
+    assert!(before.write().is_err());
+    door.open_writes().unwrap();
+    let after = door
+        .client()
+        .verify(&TestDoor::facts(), Some(&stamp))
+        .unwrap();
+    assert!(after.write().is_ok());
+}
+
+#[test]
+fn a_stamp_made_before_an_epoch_raise_is_refused_afterwards() {
+    let dir = private();
+    let door = TestDoor::new(dir.path(), "host-x").unwrap();
+    let old = door.stamp_for("person:a").unwrap();
+    door.raise_epoch().unwrap();
+    assert!(
+        door.client()
+            .verify(&TestDoor::facts(), Some(&old))
+            .is_err()
+    );
+    let fresh = door.stamp_for("person:a").unwrap();
+    assert!(
+        door.client()
+            .verify(&TestDoor::facts(), Some(&fresh))
+            .is_ok()
+    );
+}

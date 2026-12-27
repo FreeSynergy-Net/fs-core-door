@@ -102,6 +102,35 @@ impl TestDoor {
             .map_err(|why: MintError| format!("{why:?}"))
     }
 
+    /// The door announces its epoch and the client of the host hears it, so a stamp verified afterwards may write. The event is the
+    /// REAL signed one (the minter signs, the client checks signature, boot and freshness); without this call a verified stamp reads only.
+    ///
+    /// # Errors
+    /// A text naming what failed: the signing or the hearing.
+    pub fn open_writes(&self) -> Result<(), String> {
+        let event = self
+            .minter
+            .announce_epoch()
+            .map_err(|why| format!("{why:?}"))?;
+        self.client
+            .hear_epoch(&event)
+            .map_err(|why| format!("{:?}", why.audit_reason()))
+    }
+
+    /// The door raises its rights epoch by one and the client hears the event: every stamp made before it is refused from now on.
+    ///
+    /// # Errors
+    /// A text naming what failed.
+    pub fn raise_epoch(&self) -> Result<(), String> {
+        let event = self
+            .minter
+            .raise_epoch()
+            .map_err(|why| format!("{why:?}"))?;
+        self.client
+            .hear_epoch(&event)
+            .map_err(|why| format!("{:?}", why.audit_reason()))
+    }
+
     /// The client of the host: the REAL check of a stamp.
     #[must_use]
     pub fn client(&self) -> &DoorClient {
