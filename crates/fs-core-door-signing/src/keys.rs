@@ -73,6 +73,16 @@ impl TrustedKeys {
         Self::default()
     }
 
+    /// The keys of a text, for the rows of another crate that run as an ordinary user (a really signed plan checked end to end). Behind the
+    /// test cfg like the kit of the OS part: a release build with the cfg does not compile at all, so no shipped build can name it.
+    ///
+    /// # Errors
+    /// [`Refused`] (reason `KeyFile`) for anything that is not exactly the format.
+    #[cfg(fs_core_os_fake)]
+    pub fn from_text_for_kit(text: &str) -> Result<Self, Refused> {
+        Self::parse(text)
+    }
+
     /// Reads the text of a key file, strictly. Crate-private: the only public way to trust keys is [`TrustedKeys::load_system`].
     ///
     /// # Errors
