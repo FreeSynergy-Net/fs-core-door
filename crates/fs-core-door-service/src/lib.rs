@@ -17,11 +17,18 @@ mod key;
 #[cfg(unix)]
 mod minter;
 #[cfg(unix)]
+mod plan_sign;
+#[cfg(unix)]
 mod server;
 
 #[cfg(unix)]
 pub use key::{DoorKey, KeyError};
 #[cfg(unix)]
 pub use minter::{DEFAULT_RUN_LIMIT, Decider, Declined, MintError, MintRequest, Minter};
+#[cfg(unix)]
+pub use plan_sign::{
+    Approval, KeyUnavailable, PlanKey, PlanReader, PlanSigner, PlanView, SignAsk, SignAudit,
+    SignReason, SignRefused, SignedPlan,
+};
 #[cfg(unix)]
 pub use server::{Seated, Seats, serve_door};
