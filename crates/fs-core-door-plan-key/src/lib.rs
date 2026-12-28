@@ -30,8 +30,9 @@ use pgp::composed::{
     SignedSecretKey,
 };
 use pgp::crypto::hash::HashAlgorithm;
+use pgp::crypto::public_key::PublicKeyAlgorithm;
 use pgp::ser::Serialize as _;
-use pgp::types::{KeyDetails as _, Password};
+use pgp::types::{KeyDetails as _, KeyVersion, Password};
 use zeroize::Zeroizing;
 
 /// The name of the secret key file in the private folder of the door.
@@ -168,6 +169,9 @@ impl PlanKeyFile {
         );
         let key = SignedSecretKey::from_bytes(Cursor::new(&bytes[..]))
             .map_err(|_| PlanKeyError::Unsafe)?;
+        if !has_the_one_shape(&key) {
+            return Err(PlanKeyError::Unsafe);
+        }
         let mut public = Vec::new();
         key.primary_key
             .public_key()
@@ -187,6 +191,28 @@ impl PlanKeyFile {
     pub fn public(&self) -> Result<PlanPublic, PlanKeyError> {
         public_of(&self.key)
     }
+}
+
+/// The ONE shape of a plan key: a v4 primary key of Ed25519, with no subkey, no passphrase, a self-signature that verifies and says the
+/// key may sign. Anything else the file parses to (RSA, another curve, a subkey, a locked key, a key whose binding does not verify) is refused
+/// at load, so a file swapped for another valid key of the same owner cannot become the plan key.
+fn has_the_one_shape(key: &SignedSecretKey) -> bool {
+    let primary = &key.primary_key;
+    primary.version() == KeyVersion::V4
+        && matches!(
+            primary.algorithm(),
+            PublicKeyAlgorithm::Ed25519 | PublicKeyAlgorithm::EdDSALegacy
+        )
+        && key.public_subkeys.is_empty()
+        && key.secret_subkeys.is_empty()
+        && !primary.secret_params().is_encrypted()
+        && key.verify_bindings().is_ok()
+        && key
+            .details
+            .users
+            .iter()
+            .flat_map(|user| user.signatures.iter())
+            .any(|signature| signature.key_flags().sign())
 }
 
 fn public_of(key: &SignedSecretKey) -> Result<PlanPublic, PlanKeyError> {
