@@ -49,11 +49,14 @@ impl EpochSink for Sink {
 }
 
 #[derive(Default)]
-struct Audit(Mutex<Vec<(EpochReason, Result<(), NotRaised>)>>);
+struct Audit(Mutex<Vec<(EpochReason, Result<(), NotRaised>)>>, AtomicU64);
 
 impl EpochAudit for Audit {
     fn asked(&self, reason: EpochReason, raised: Result<(), NotRaised>) {
         self.0.lock().unwrap().push((reason, raised));
+    }
+    fn store_failed(&self) {
+        self.1.fetch_add(1, Ordering::SeqCst);
     }
 }
 
@@ -231,4 +234,15 @@ fn an_owed_raise_that_cannot_be_written_down_is_its_own_outcome_and_is_audited()
         *audit.0.lock().unwrap(),
         vec![(EpochReason::Stop, Err(NotRaised::Unrecorded))]
     );
+}
+
+#[test]
+fn a_store_whose_write_fails_still_raises_and_the_failure_is_audited() {
+    let (raiser, sink, audit, store) =
+        (Raiser::default(), Sink::default(), Audit::default(), Store::new());
+    *store.writable.lock().unwrap() = false;
+    let port = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
+    assert_eq!(port.request(EpochReason::Stop, at(1)), Ok(()), "the raise is tried anyway");
+    assert_eq!(*sink.0.lock().unwrap(), vec![1]);
+    assert!(audit.1.load(Ordering::SeqCst) >= 1, "the failure is never silent");
 }

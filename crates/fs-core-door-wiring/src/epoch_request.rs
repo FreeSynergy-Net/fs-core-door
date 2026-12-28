@@ -42,6 +42,10 @@ pub enum NotRaised {
 pub trait EpochAudit: Send + Sync {
     /// One request and its outcome.
     fn asked(&self, reason: EpochReason, raised: Result<(), NotRaised>);
+
+    /// The pending state could not be written down (the intent before a raise); the raise was still tried, which is the safe direction. A
+    /// failure is never silent.
+    fn store_failed(&self) {}
 }
 
 /// The raises that are still to be made: what must survive a restart of the door.
@@ -183,10 +187,14 @@ impl<'a> EpochRequests<'a> {
 
     /// One raise: it covers every folded revoke and an owed raise too (one event, never two). WRITE AHEAD: the intent (owed) is recorded
     /// BEFORE the raiser is called and cleared after the raise held, so a kill anywhere in between leaves the raise owed after the
-    /// restart: at most one raise too many, which only tightens, never a revoke lost.
+    /// restart: at most one raise too many, which only tightens, never a revoke lost. If the first write fails the raise is tried anyway (the
+    /// safe direction) and the failure is audited; if the clearing write fails, the next start raises once more (also the safe direction).
     fn raise(&self, state: &mut State, now: Duration) -> Result<(), NotRaised> {
         state.owed = true;
         let intent_kept = self.keep(state);
+        if !intent_kept {
+            self.audit.store_failed();
+        }
         if let Ok(event) = self.raiser.raise() {
             state.owed = false;
             state.folded = false;
