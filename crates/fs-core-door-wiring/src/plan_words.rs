@@ -64,7 +64,13 @@ impl<'a, 'n, I, C> PlanWords<'a, 'n, I, C> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    let digits = b"0123456789abcdef";
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        text.push(char::from(digits[usize::from(byte >> 4)]));
+        text.push(char::from(digits[usize::from(byte & 0x0f)]));
+    }
+    text
 }
 
 impl<I: PersonInput, C: Clocks> Handler<Verified> for PlanWords<'_, '_, I, C> {

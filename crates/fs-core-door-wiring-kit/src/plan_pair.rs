@@ -64,7 +64,13 @@ fn private_dir() -> Result<TempDir, String> {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    let digits = b"0123456789abcdef";
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        text.push(char::from(digits[usize::from(byte >> 4)]));
+        text.push(char::from(digits[usize::from(byte & 0x0f)]));
+    }
+    text
 }
 
 /// Makes a plan key, lets a person approve `plan_bytes` through the real signing chain, checks the door's own signature with the helper's

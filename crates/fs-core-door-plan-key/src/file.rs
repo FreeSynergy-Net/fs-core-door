@@ -1,4 +1,6 @@
 //! The key file of the door plan key: make once, read strictly, sign (the module behind the crate documentation).
+//!
+//! Pattern: Adapter and Guard, as the crate documentation names them.
 
 use std::ffi::OsStr;
 use std::fmt;
