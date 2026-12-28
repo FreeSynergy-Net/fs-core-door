@@ -36,9 +36,9 @@ mod pin_check;
 mod plan_key_word;
 #[cfg(unix)]
 mod plan_place;
+mod plan_reader;
 #[cfg(unix)]
 mod plan_words;
-mod plan_reader;
 mod prompt_approval;
 mod record;
 #[cfg(unix)]
@@ -48,17 +48,14 @@ mod rights;
 #[cfg(unix)]
 pub use book::SeatBook;
 #[cfg(unix)]
-pub use break_glass::{
-    BreakGlassAudit, BreakGlassStop, NamedStop, StopLedger, TrustedFileNamed,
-};
+pub use break_glass::{BreakGlassAudit, BreakGlassStop, NamedStop, StopLedger, TrustedFileNamed};
 #[cfg(unix)]
 pub use decider::{BootWatch, ChainDecider};
 #[cfg(unix)]
 pub use epoch::{EpochRaiser, EpochSink, RecordWatch, Reloaded};
 #[cfg(unix)]
 pub use epoch_request::{
-    EpochAudit, EpochReason, EpochRequests, NotRaised, Pending, PendingStore,
-    PendingUnreadable,
+    EpochAudit, EpochReason, EpochRequests, NotRaised, Pending, PendingStore, PendingUnreadable,
 };
 pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
@@ -70,9 +67,9 @@ pub use pin_check::{TrustedFilePin, WallClock};
 pub use plan_key_word::{ConfirmCreation, CreateAudit, CreateReason, PlanKeyCreate};
 #[cfg(unix)]
 pub use plan_place::{PlaceRefused, PlanPlacer, SignAndPlace};
+pub use plan_reader::InstalledPlanReader;
 #[cfg(unix)]
 pub use plan_words::{CREATE_KEY, Clocks, PersonInput, PlanWords, SIGN_PLAN};
-pub use plan_reader::InstalledPlanReader;
 pub use prompt_approval::{Input, PinCheck, PromptApproval, Sitting, TrustedSurface};
 pub use record::{RecordsError, SeatClasses, SeatRecord, SeatRecords};
 #[cfg(unix)]

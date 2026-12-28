@@ -17,7 +17,11 @@ impl WallClock for Fixed {
 
 #[test]
 fn a_missing_file_or_a_file_outside_the_system_place_pins_nothing() {
-    for file in ["/nonexistent/trusted-keys", "/tmp/trusted-keys", "relative/trusted-keys"] {
+    for file in [
+        "/nonexistent/trusted-keys",
+        "/tmp/trusted-keys",
+        "relative/trusted-keys",
+    ] {
         let pin = TrustedFilePin::new(file, "0".repeat(40), Fixed);
         assert!(!pin.plan_key_is_pinned(), "{file}");
     }

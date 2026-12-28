@@ -228,7 +228,10 @@ impl ReservedKeys {
     /// modifier reserved there (`Primary` is resolved first, so on macOS `Primary+S` is Cmd+S and is free while Cmd+Q is listed).
     #[must_use]
     pub fn is_reserved(&self, key: &Shortcut, platform: Platform) -> bool {
-        if self.chords(platform).any(|chord| chord.same_as(key, platform)) {
+        if self
+            .chords(platform)
+            .any(|chord| chord.same_as(key, platform))
+        {
             return true;
         }
         let held = key.modifiers().resolved(platform);

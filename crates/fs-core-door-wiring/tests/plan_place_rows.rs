@@ -10,12 +10,12 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use fs_core_connector::{Answer, Handler as _};
+use fs_core_door_service::PlanReader;
 use fs_core_door_service::{
     Approval, KeyUnavailable, PlanKey, PlanSigner, PlanView, SignAsk, SignAudit, SignReason,
 };
 use fs_core_door_signing::{KeyPlanVerifier, TrustedKeys};
-use fs_core_door_service::PlanReader;
-use fs_core_connector::{Answer, Handler as _};
 use fs_core_door_wiring::{Clocks, PersonInput, PlanPlacer, PlanWords, SignAndPlace};
 use fs_core_door_wiring_kit::TestDoor;
 use fs_core_os::PlanId;
@@ -150,8 +150,14 @@ fn a_person_approves_and_the_pair_stands_with_the_exact_bytes_under_the_content_
         names(&folder),
         [format!("{stem}.sig"), format!("{stem}.toml")]
     );
-    assert_eq!(std::fs::read(folder.join(format!("{stem}.toml"))).unwrap(), PLAN);
-    assert_eq!(std::fs::read(folder.join(format!("{stem}.sig"))).unwrap(), unhex(SIG));
+    assert_eq!(
+        std::fs::read(folder.join(format!("{stem}.toml"))).unwrap(),
+        PLAN
+    );
+    assert_eq!(
+        std::fs::read(folder.join(format!("{stem}.sig"))).unwrap(),
+        unhex(SIG)
+    );
 }
 
 #[test]
@@ -169,7 +175,8 @@ fn an_ask_without_person_input_places_nothing() {
 }
 
 #[test]
-fn the_same_plan_placed_twice_is_the_same_two_files_and_a_different_file_under_the_name_is_refused() {
+fn the_same_plan_placed_twice_is_the_same_two_files_and_a_different_file_under_the_name_is_refused()
+{
     let folder = private("place-twice");
     let node = fs_core_os::this_node();
     let placer = PlanPlacer::open(node, &folder).unwrap();
@@ -222,7 +229,8 @@ fn the_plan_word_entry_signs_and_places_for_tag_one_and_refuses_everything_else_
     let signer = PlanSigner::new(&reader, &Yes, &key, &audit, Duration::from_secs(60), 5);
     let chain = SignAndPlace::new(&signer, &verify, &placer);
     let create_folder = private("place-entry-key");
-    let created = fs_core_door_wiring::PlanKeyCreate::new(&NoCreate, &NoCreateAudit, &create_folder);
+    let created =
+        fs_core_door_wiring::PlanKeyCreate::new(&NoCreate, &NoCreateAudit, &create_folder);
     let words = PlanWords::new(&chain, &created, Input(true), Now);
     let call = verified_call("place-entry");
     let mut body = vec![fs_core_door_wiring::SIGN_PLAN];
@@ -233,14 +241,20 @@ fn the_plan_word_entry_signs_and_places_for_tag_one_and_refuses_everything_else_
     assert_eq!(id, PlanId::of_plan(PLAN).to_hex().into_bytes());
     assert_eq!(names(&folder).len(), 2);
     for bad in [&[][..], &[9][..], &[fs_core_door_wiring::CREATE_KEY, 1][..]] {
-        assert_eq!(words.handle(&call, bad), Answer::Refused("plan-word-refused"));
+        assert_eq!(
+            words.handle(&call, bad),
+            Answer::Refused("plan-word-refused")
+        );
     }
     // without a person's real input behind the call nothing is signed
     let other = private("place-entry-2");
     let placer2 = PlanPlacer::open(fs_core_os::this_node(), &other).unwrap();
     let chain2 = SignAndPlace::new(&signer, &verify, &placer2);
     let words2 = PlanWords::new(&chain2, &created, Input(false), Now);
-    assert_eq!(words2.handle(&call, &body), Answer::Refused("plan-word-refused"));
+    assert_eq!(
+        words2.handle(&call, &body),
+        Answer::Refused("plan-word-refused")
+    );
     assert!(names(&other).is_empty());
 }
 

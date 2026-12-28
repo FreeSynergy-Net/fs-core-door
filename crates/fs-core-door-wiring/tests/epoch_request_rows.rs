@@ -25,7 +25,10 @@ struct Raiser {
 
 impl EpochRaiser for Raiser {
     fn raise(&self) -> Result<SignedEpoch, MintError> {
-        assert!(!self.explode.load(Ordering::SeqCst), "the door is killed inside the raise");
+        assert!(
+            !self.explode.load(Ordering::SeqCst),
+            "the door is killed inside the raise"
+        );
         if *self.fail.lock().unwrap() {
             return Err(MintError::Unsignable);
         }
@@ -167,8 +170,12 @@ impl PendingStore for Store {
 
 #[test]
 fn an_owed_raise_survives_a_restart_and_the_new_port_makes_it_first() {
-    let (raiser, sink, audit, store) =
-        (Raiser::default(), Sink::default(), Audit::default(), Store::new());
+    let (raiser, sink, audit, store) = (
+        Raiser::default(),
+        Sink::default(),
+        Audit::default(),
+        Store::new(),
+    );
     let before = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
     // the door is killed INSIDE the raise: after the intent was written and before the raiser answered
     raiser.explode.store(true, Ordering::SeqCst);
@@ -178,37 +185,64 @@ fn an_owed_raise_survives_a_restart_and_the_new_port_makes_it_first() {
     assert!(killed.is_err());
     assert_eq!(
         *store.kept.lock().unwrap(),
-        Some(Pending { owed: true, folded: false }),
+        Some(Pending {
+            owed: true,
+            folded: false
+        }),
         "the intent stands on disk before the raiser is called"
     );
     drop(before);
     raiser.explode.store(false, Ordering::SeqCst);
     let after = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
-    assert_eq!(after.due(at(2)), Ok(true), "the owed raise is made without a request");
+    assert_eq!(
+        after.due(at(2)),
+        Ok(true),
+        "the owed raise is made without a request"
+    );
     assert_eq!(*sink.0.lock().unwrap(), vec![1]);
     assert_eq!(*store.kept.lock().unwrap(), Some(Pending::default()));
 }
 
 #[test]
 fn a_folded_revoke_survives_a_restart_and_is_raised_when_the_gap_has_passed() {
-    let (raiser, sink, audit, store) =
-        (Raiser::default(), Sink::default(), Audit::default(), Store::new());
+    let (raiser, sink, audit, store) = (
+        Raiser::default(),
+        Sink::default(),
+        Audit::default(),
+        Store::new(),
+    );
     let before = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
     assert_eq!(before.request(EpochReason::Revoke, at(1)), Ok(()));
-    assert_eq!(before.request(EpochReason::Revoke, at(2)), Err(NotRaised::Folded));
+    assert_eq!(
+        before.request(EpochReason::Revoke, at(2)),
+        Err(NotRaised::Folded)
+    );
     drop(before);
     let after = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
-    assert_eq!(after.due(at(3)), Ok(true), "a fresh port has no last raise: nothing holds it back");
+    assert_eq!(
+        after.due(at(3)),
+        Ok(true),
+        "a fresh port has no last raise: nothing holds it back"
+    );
     assert_eq!(raiser.raised.load(Ordering::SeqCst), 2);
 }
 
 #[test]
-fn a_store_that_cannot_be_read_starts_with_a_raise_owed_and_a_fold_that_cannot_be_written_raises_now() {
-    let (raiser, sink, audit, store) =
-        (Raiser::default(), Sink::default(), Audit::default(), Store::new());
+fn a_store_that_cannot_be_read_starts_with_a_raise_owed_and_a_fold_that_cannot_be_written_raises_now()
+ {
+    let (raiser, sink, audit, store) = (
+        Raiser::default(),
+        Sink::default(),
+        Audit::default(),
+        Store::new(),
+    );
     *store.readable.lock().unwrap() = false;
     let port = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
-    assert_eq!(port.due(at(1)), Ok(true), "a lost record can never lose a revoke");
+    assert_eq!(
+        port.due(at(1)),
+        Ok(true),
+        "a lost record can never lose a revoke"
+    );
     *store.readable.lock().unwrap() = true;
     *store.writable.lock().unwrap() = false;
     let (raiser2, sink2) = (Raiser::default(), Sink::default());
@@ -224,12 +258,19 @@ fn a_store_that_cannot_be_read_starts_with_a_raise_owed_and_a_fold_that_cannot_b
 
 #[test]
 fn an_owed_raise_that_cannot_be_written_down_is_its_own_outcome_and_is_audited() {
-    let (raiser, sink, audit, store) =
-        (Raiser::default(), Sink::default(), Audit::default(), Store::new());
+    let (raiser, sink, audit, store) = (
+        Raiser::default(),
+        Sink::default(),
+        Audit::default(),
+        Store::new(),
+    );
     let port = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
     *store.writable.lock().unwrap() = false;
     *raiser.fail.lock().unwrap() = true;
-    assert_eq!(port.request(EpochReason::Stop, at(1)), Err(NotRaised::Unrecorded));
+    assert_eq!(
+        port.request(EpochReason::Stop, at(1)),
+        Err(NotRaised::Unrecorded)
+    );
     assert_eq!(
         *audit.0.lock().unwrap(),
         vec![(EpochReason::Stop, Err(NotRaised::Unrecorded))]
@@ -238,11 +279,22 @@ fn an_owed_raise_that_cannot_be_written_down_is_its_own_outcome_and_is_audited()
 
 #[test]
 fn a_store_whose_write_fails_still_raises_and_the_failure_is_audited() {
-    let (raiser, sink, audit, store) =
-        (Raiser::default(), Sink::default(), Audit::default(), Store::new());
+    let (raiser, sink, audit, store) = (
+        Raiser::default(),
+        Sink::default(),
+        Audit::default(),
+        Store::new(),
+    );
     *store.writable.lock().unwrap() = false;
     let port = EpochRequests::new(&raiser, &sink, &audit, GAP).with_store(&store);
-    assert_eq!(port.request(EpochReason::Stop, at(1)), Ok(()), "the raise is tried anyway");
+    assert_eq!(
+        port.request(EpochReason::Stop, at(1)),
+        Ok(()),
+        "the raise is tried anyway"
+    );
     assert_eq!(*sink.0.lock().unwrap(), vec![1]);
-    assert!(audit.1.load(Ordering::SeqCst) >= 1, "the failure is never silent");
+    assert!(
+        audit.1.load(Ordering::SeqCst) >= 1,
+        "the failure is never silent"
+    );
 }

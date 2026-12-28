@@ -80,15 +80,16 @@ impl<I: PersonInput, C: Clocks> Handler<Verified> for PlanWords<'_, '_, I, C> {
                 .map_or(Answer::Refused(REFUSED), |id| {
                     Answer::Body(id.to_hex().into_bytes())
                 }),
-            CREATE_KEY if payload.is_empty() => self.create.run(&ask).map_or(
-                Answer::Refused(REFUSED),
-                |public| {
-                    Answer::Body(
-                        format!("{}\n{}", public.fingerprint, hex(&public.certificate))
-                            .into_bytes(),
-                    )
-                },
-            ),
+            CREATE_KEY if payload.is_empty() => {
+                self.create
+                    .run(&ask)
+                    .map_or(Answer::Refused(REFUSED), |public| {
+                        Answer::Body(
+                            format!("{}\n{}", public.fingerprint, hex(&public.certificate))
+                                .into_bytes(),
+                        )
+                    })
+            }
             _ => Answer::Refused(REFUSED),
         }
     }

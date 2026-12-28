@@ -112,33 +112,60 @@ fn state(source: &impl StopSource) -> Result<StopState, StopUnreadable> {
 }
 
 #[test]
-fn a_file_naming_the_stop_that_is_pulled_reopens_it_once_in_the_audit_and_a_leftover_file_does_not() {
-    let (guard, ledger, audit) = (Guard(Mutex::new(Ok((STOPPED, 7)))), Ledger::new(Some(7)), Audit::default());
+fn a_file_naming_the_stop_that_is_pulled_reopens_it_once_in_the_audit_and_a_leftover_file_does_not()
+{
+    let (guard, ledger, audit) = (
+        Guard(Mutex::new(Ok((STOPPED, 7)))),
+        Ledger::new(Some(7)),
+        Audit::default(),
+    );
     let reopened = source(&guard, Some(7), &ledger, &audit);
     assert_eq!(state(&reopened), Ok(StopState::Open));
     assert_eq!(state(&reopened), Ok(StopState::Open));
-    assert_eq!(*audit.readable.lock().unwrap(), [7], "one audit line per stop id");
+    assert_eq!(
+        *audit.readable.lock().unwrap(),
+        [7],
+        "one audit line per stop id"
+    );
     // the same file, a later stop: still stopped
     guard.set(Ok((STOPPED, 8)));
     assert_eq!(state(&reopened), Ok(STOPPED));
     // no file, and a file for an older id: still stopped
     assert_eq!(state(&source(&guard, None, &ledger, &audit)), Ok(STOPPED));
-    assert_eq!(state(&source(&guard, Some(7), &ledger, &audit)), Ok(STOPPED));
+    assert_eq!(
+        state(&source(&guard, Some(7), &ledger, &audit)),
+        Ok(STOPPED)
+    );
 }
 
 #[test]
 fn an_open_door_stays_open_and_open_is_never_turned_into_stopped() {
-    let (guard, ledger, audit) = (Guard(Mutex::new(Ok((StopState::Open, 0)))), Ledger::new(Some(7)), Audit::default());
-    assert_eq!(state(&source(&guard, Some(7), &ledger, &audit)), Ok(StopState::Open));
+    let (guard, ledger, audit) = (
+        Guard(Mutex::new(Ok((StopState::Open, 0)))),
+        Ledger::new(Some(7)),
+        Audit::default(),
+    );
+    assert_eq!(
+        state(&source(&guard, Some(7), &ledger, &audit)),
+        Ok(StopState::Open)
+    );
     assert!(audit.readable.lock().unwrap().is_empty());
 }
 
 #[test]
 fn a_down_guard_is_reopened_only_for_the_last_stop_the_door_recorded_and_only_once() {
-    let (guard, ledger, audit) = (Guard(Mutex::new(Err(()))), Ledger::new(Some(7)), Audit::default());
+    let (guard, ledger, audit) = (
+        Guard(Mutex::new(Err(()))),
+        Ledger::new(Some(7)),
+        Audit::default(),
+    );
     let reopened = source(&guard, Some(7), &ledger, &audit);
     assert_eq!(state(&reopened), Ok(StopState::Open));
-    assert_eq!(*ledger.used.lock().unwrap(), Some(7), "recorded before it counts");
+    assert_eq!(
+        *ledger.used.lock().unwrap(),
+        Some(7),
+        "recorded before it counts"
+    );
     // the same episode goes on while the guard stays down; one audit line
     assert_eq!(state(&reopened), Ok(StopState::Open));
     assert_eq!(*audit.unreadable.lock().unwrap(), [7]);
@@ -152,20 +179,44 @@ fn a_down_guard_stays_stopped_for_an_older_id_without_a_record_or_when_the_ledge
     let guard = Guard(Mutex::new(Err(())));
     let audit = Audit::default();
     let ledger = Ledger::new(Some(7));
-    assert_eq!(state(&source(&guard, Some(6), &ledger, &audit)), Err(StopUnreadable), "an older id");
-    assert_eq!(state(&source(&guard, Some(8), &ledger, &audit)), Err(StopUnreadable), "a newer id than recorded");
+    assert_eq!(
+        state(&source(&guard, Some(6), &ledger, &audit)),
+        Err(StopUnreadable),
+        "an older id"
+    );
+    assert_eq!(
+        state(&source(&guard, Some(8), &ledger, &audit)),
+        Err(StopUnreadable),
+        "a newer id than recorded"
+    );
     let none = Ledger::new(None);
-    assert_eq!(state(&source(&guard, Some(7), &none, &audit)), Err(StopUnreadable), "no record");
+    assert_eq!(
+        state(&source(&guard, Some(7), &none, &audit)),
+        Err(StopUnreadable),
+        "no record"
+    );
     let locked = Ledger::new(Some(7));
     locked.writable.store(false, Ordering::SeqCst);
-    assert_eq!(state(&source(&guard, Some(7), &locked, &audit)), Err(StopUnreadable), "not written");
-    assert_eq!(state(&source(&guard, None, &ledger, &audit)), Err(StopUnreadable), "no file");
+    assert_eq!(
+        state(&source(&guard, Some(7), &locked, &audit)),
+        Err(StopUnreadable),
+        "not written"
+    );
+    assert_eq!(
+        state(&source(&guard, None, &ledger, &audit)),
+        Err(StopUnreadable),
+        "no file"
+    );
     assert!(audit.unreadable.lock().unwrap().is_empty());
 }
 
 #[test]
 fn when_the_guard_reads_again_its_reading_wins_at_once() {
-    let (guard, ledger, audit) = (Guard(Mutex::new(Err(()))), Ledger::new(Some(7)), Audit::default());
+    let (guard, ledger, audit) = (
+        Guard(Mutex::new(Err(()))),
+        Ledger::new(Some(7)),
+        Audit::default(),
+    );
     let reopened = source(&guard, Some(7), &ledger, &audit);
     assert_eq!(state(&reopened), Ok(StopState::Open));
     // the guard is back with a NEWER stop: stopped at once, the file names the old id
@@ -178,7 +229,11 @@ fn when_the_guard_reads_again_its_reading_wins_at_once() {
 
 #[test]
 fn the_real_file_names_nothing_outside_the_system_place_or_when_it_is_missing() {
-    for file in ["/nonexistent/break-glass", "/tmp/break-glass", "relative/break-glass"] {
+    for file in [
+        "/nonexistent/break-glass",
+        "/tmp/break-glass",
+        "relative/break-glass",
+    ] {
         assert_eq!(TrustedFileNamed::new(file).named(), None, "{file}");
     }
 }

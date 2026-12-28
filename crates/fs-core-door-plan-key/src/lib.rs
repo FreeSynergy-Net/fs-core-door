@@ -246,9 +246,7 @@ impl PlanKey for PlanKeyFile {
         )
         .map_err(|_| KeyUnavailable)?;
         let mut out = Vec::new();
-        signature
-            .to_writer(&mut out)
-            .map_err(|_| KeyUnavailable)?;
+        signature.to_writer(&mut out).map_err(|_| KeyUnavailable)?;
         Ok(out)
     }
 }

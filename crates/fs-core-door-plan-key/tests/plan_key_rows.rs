@@ -86,7 +86,12 @@ fn a_signature_of_the_plan_key_passes_the_helpers_own_verifier_for_exactly_the_p
     other.push(b'\n');
     assert!(
         verifier
-            .verify(&PlanId::of_plan(&other), Cursor::new(other), &signature, now())
+            .verify(
+                &PlanId::of_plan(&other),
+                Cursor::new(other),
+                &signature,
+                now()
+            )
             .is_err()
     );
 }
@@ -110,14 +115,12 @@ fn a_loose_or_missing_key_file_is_refused_and_the_debug_text_shows_no_key() {
         PlanKeyError::Missing
     );
     PlanKeyFile::create(&dir).unwrap();
-    std::fs::set_permissions(dir.join("plan.key"), std::fs::Permissions::from_mode(0o644))
-        .unwrap();
+    std::fs::set_permissions(dir.join("plan.key"), std::fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(
         PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(),
         PlanKeyError::Unsafe
     );
-    std::fs::set_permissions(dir.join("plan.key"), std::fs::Permissions::from_mode(0o600))
-        .unwrap();
+    std::fs::set_permissions(dir.join("plan.key"), std::fs::Permissions::from_mode(0o600)).unwrap();
     let key = PlanKeyFile::load(&dir, &[1; 32]).unwrap();
     assert_eq!(format!("{key:?}"), "PlanKeyFile(..)");
 }
@@ -133,7 +136,10 @@ fn a_folder_that_is_not_private_gets_no_key() {
 fn write_other(name: &str, build: impl FnOnce(&mut SecretKeyParamsBuilder)) -> PathBuf {
     let dir = private(name);
     let mut params = SecretKeyParamsBuilder::default();
-    params.can_certify(true).can_sign(true).primary_user_id("other".into());
+    params
+        .can_certify(true)
+        .can_sign(true)
+        .primary_user_id("other".into());
     build(&mut params);
     let key = params.build().unwrap().generate(&mut rand::rng()).unwrap();
     let mut bytes = Vec::new();
@@ -149,12 +155,19 @@ fn a_key_of_another_shape_is_refused_at_load() {
     let dir = write_other("plan-key-p256", |p| {
         p.key_type(KeyType::ECDSA(pgp::crypto::ecc_curve::ECCCurve::P256));
     });
-    assert_eq!(PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(), PlanKeyError::Unsafe);
+    assert_eq!(
+        PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(),
+        PlanKeyError::Unsafe
+    );
     // a locked key (a passphrase)
     let dir = write_other("plan-key-locked", |p| {
-        p.key_type(KeyType::Ed25519).passphrase(Some("secret".into()));
+        p.key_type(KeyType::Ed25519)
+            .passphrase(Some("secret".into()));
     });
-    assert_eq!(PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(), PlanKeyError::Unsafe);
+    assert_eq!(
+        PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(),
+        PlanKeyError::Unsafe
+    );
     // a key with a subkey
     let dir = write_other("plan-key-subkey", |p| {
         let mut sub = SubkeyParamsBuilder::default();
@@ -162,14 +175,21 @@ fn a_key_of_another_shape_is_refused_at_load() {
             .can_sign(true)
             .can_encrypt(EncryptionCaps::None)
             .can_authenticate(false);
-        p.key_type(KeyType::Ed25519).subkeys(vec![sub.build().unwrap()]);
+        p.key_type(KeyType::Ed25519)
+            .subkeys(vec![sub.build().unwrap()]);
     });
-    assert_eq!(PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(), PlanKeyError::Unsafe);
+    assert_eq!(
+        PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(),
+        PlanKeyError::Unsafe
+    );
     // a key that may not sign
     let dir = write_other("plan-key-nosign", |p| {
         p.key_type(KeyType::Ed25519).can_sign(false);
     });
-    assert_eq!(PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(), PlanKeyError::Unsafe);
+    assert_eq!(
+        PlanKeyFile::load(&dir, &[1; 32]).unwrap_err(),
+        PlanKeyError::Unsafe
+    );
     // the shape the door makes itself loads
     let dir = write_other("plan-key-good", |p| {
         p.key_type(KeyType::Ed25519);

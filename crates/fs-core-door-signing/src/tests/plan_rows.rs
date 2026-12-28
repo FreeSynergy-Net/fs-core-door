@@ -160,7 +160,8 @@ fn plan_line(role: &str, before: i64, after: &str) -> String {
 }
 
 #[test]
-fn a_key_is_pinned_for_a_role_only_inside_its_window_when_not_revoked_and_when_the_clock_is_believable() {
+fn a_key_is_pinned_for_a_role_only_inside_its_window_when_not_revoked_and_when_the_clock_is_believable()
+ {
     let print = PRINT_P.trim();
     let at = now();
     let ms = at.millis();

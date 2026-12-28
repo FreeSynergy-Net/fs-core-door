@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fs_core_door_keys::Focus;
-use fs_core_format_shortcut::{Platform, Shortcut};
 use fs_core_door_service::{Approval as _, PlanView};
 use fs_core_door_wiring::{Input, PinCheck, PromptApproval, Sitting, TrustedSurface};
+use fs_core_format_shortcut::{Platform, Shortcut};
 use fs_core_os::PlanId;
 use fs_core_value::Reference;
 
@@ -96,7 +96,11 @@ fn run(script: Option<Vec<(Input, Duration)>>, pinned: bool) -> (bool, u32) {
 fn tab_to_accept_wait_the_guard_time_and_enter_approves() {
     // Tab at 100 ms moves the focus to Accept and starts its guard (750 ms); Enter at 200 ms is too early and does nothing; Enter at
     // 900 ms is after the guard and approves.
-    let script = vec![(key("Tab"), ms(100)), (key("Enter"), ms(200)), (key("Enter"), ms(900))];
+    let script = vec![
+        (key("Tab"), ms(100)),
+        (key("Enter"), ms(200)),
+        (key("Enter"), ms(900)),
+    ];
     assert_eq!(run(Some(script), true), (true, 1));
 }
 
@@ -144,12 +148,16 @@ fn an_accept_pointer_press_after_the_guard_approves_and_one_that_began_before_th
 #[test]
 fn a_sitting_that_ends_or_runs_out_of_time_is_not_an_approval() {
     assert_eq!(run(Some(Vec::new()), true), (false, 1));
-    let script = vec![(key("Tab"), ms(100)), (key("Enter"), Duration::from_secs(60))];
+    let script = vec![
+        (key("Tab"), ms(100)),
+        (key("Enter"), Duration::from_secs(60)),
+    ];
     assert_eq!(run(Some(script), true), (false, 1));
 }
 
 #[test]
-fn no_surface_or_a_plan_key_that_is_not_pinned_is_not_an_approval_and_an_unpinned_key_is_never_shown() {
+fn no_surface_or_a_plan_key_that_is_not_pinned_is_not_an_approval_and_an_unpinned_key_is_never_shown()
+ {
     assert_eq!(run(None, true), (false, 1));
     let script = vec![(key("Tab"), ms(100)), (key("Enter"), ms(900))];
     assert_eq!(run(Some(script), false), (false, 0));

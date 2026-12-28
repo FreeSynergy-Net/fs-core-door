@@ -9,8 +9,8 @@
 use std::time::Duration;
 
 use fs_core_door_keys::{Focus, KeyPress, Outcome, Prompt, ReservedKeys};
-use fs_core_format_shortcut::{Platform, Shortcut};
 use fs_core_door_service::{Approval, PlanView};
+use fs_core_format_shortcut::{Platform, Shortcut};
 use fs_core_os::PlanId;
 use fs_core_value::Reference;
 

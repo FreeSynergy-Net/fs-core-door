@@ -22,6 +22,4 @@ mod prompt;
 mod table;
 
 pub use prompt::{Focus, KeyPress, Outcome, Prompt};
-pub use table::{
-    Action, FORMAT, GUARD_BOUNDS_MS, ReservedKeys, TableRefused,
-};
+pub use table::{Action, FORMAT, GUARD_BOUNDS_MS, ReservedKeys, TableRefused};

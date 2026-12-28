@@ -29,8 +29,15 @@ static SPACE: LazyLock<Shortcut> = LazyLock::new(|| key("Space"));
 fn the_builtin_table_reads_and_keeps_the_chords_of_the_operating_system_on_every_platform() {
     let table = ReservedKeys::builtin();
     for platform in [LINUX, WINDOWS, APPLE] {
-        for text in ["Control+Alt+Delete", "Control+Alt+Backspace", "Control+Alt+Escape"] {
-            assert!(table.is_reserved(&key(text), platform), "{text} on {platform:?}");
+        for text in [
+            "Control+Alt+Delete",
+            "Control+Alt+Backspace",
+            "Control+Alt+Escape",
+        ] {
+            assert!(
+                table.is_reserved(&key(text), platform),
+                "{text} on {platform:?}"
+            );
         }
     }
     assert_eq!(table.reserved_modifiers(LINUX).count(), 1);
@@ -42,10 +49,21 @@ fn the_builtin_table_reads_and_keeps_the_chords_of_the_operating_system_on_every
 fn on_linux_and_windows_every_combination_with_meta_is_reserved_and_an_ordinary_shortcut_is_not() {
     let table = ReservedKeys::builtin();
     for platform in [LINUX, WINDOWS] {
-        for text in ["Meta+L", "Control+Meta+T", "Control+Alt+Shift+Meta+X", "Meta+ArrowLeft"] {
+        for text in [
+            "Meta+L",
+            "Control+Meta+T",
+            "Control+Alt+Shift+Meta+X",
+            "Meta+ArrowLeft",
+        ] {
             assert!(table.is_reserved(&key(text), platform), "{text}");
         }
-        for text in ["Control+S", "Alt+F4", "Control+Shift+A", "ArrowLeft", "Primary+S"] {
+        for text in [
+            "Control+S",
+            "Alt+F4",
+            "Control+Shift+A",
+            "ArrowLeft",
+            "Primary+S",
+        ] {
             assert!(!table.is_reserved(&key(text), platform), "{text}");
         }
     }
@@ -215,8 +233,14 @@ fn a_table_that_is_malformed_or_smaller_than_the_rules_is_refused_as_a_whole() {
             full.replace("Control+Alt+Delete", "Control+Alt+Zork"),
             "a chord that is not a shortcut",
         ),
-        (full.replace("name = \"Meta\"", "name = \"Hyper\""), "an unknown modifier"),
-        (full.replace("\"linux\", \"windows\"", "\"linux\", \"plan9\""), "an unknown platform"),
+        (
+            full.replace("name = \"Meta\"", "name = \"Hyper\""),
+            "an unknown modifier",
+        ),
+        (
+            full.replace("\"linux\", \"windows\"", "\"linux\", \"plan9\""),
+            "an unknown platform",
+        ),
         (full.replace("focus-next", "maybe"), "an unknown action"),
         (
             full.replace("arm_after_ms = 750", "arm_after_ms = 10"),

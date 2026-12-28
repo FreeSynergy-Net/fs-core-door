@@ -56,7 +56,8 @@ fn ask(name: &str, input: bool) -> SignAsk {
 }
 
 #[test]
-fn a_person_who_confirms_makes_the_key_once_and_gets_the_public_part_and_the_fingerprint_is_audited() {
+fn a_person_who_confirms_makes_the_key_once_and_gets_the_public_part_and_the_fingerprint_is_audited()
+ {
     let folder = private("key-word-ok");
     let audit = Audit::default();
     let word = PlanKeyCreate::new(&Says(true), &audit, &folder);
@@ -64,14 +65,20 @@ fn a_person_who_confirms_makes_the_key_once_and_gets_the_public_part_and_the_fin
     assert_eq!(*audit.created.lock().unwrap(), [public.fingerprint.clone()]);
     assert!(folder.join("plan.key").exists());
     assert_eq!(
-        PlanKeyFile::load(&folder, &[1; 32]).unwrap().public().unwrap(),
+        PlanKeyFile::load(&folder, &[1; 32])
+            .unwrap()
+            .public()
+            .unwrap(),
         public
     );
     // a second run never replaces the key
     assert!(word.run(&ask("key-word-ok-2", true)).is_err());
     assert_eq!(*audit.refused.lock().unwrap(), [CreateReason::Exists]);
     assert_eq!(
-        PlanKeyFile::load(&folder, &[1; 32]).unwrap().public().unwrap(),
+        PlanKeyFile::load(&folder, &[1; 32])
+            .unwrap()
+            .public()
+            .unwrap(),
         public
     );
 }
