@@ -41,11 +41,45 @@ pub trait EpochAudit: Send + Sync {
     fn asked(&self, reason: EpochReason, raised: Result<(), NotRaised>);
 }
 
+/// The raises that are still to be made: what must survive a restart of the door.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Pending {
+    /// A raise that could not be signed.
+    pub owed: bool,
+    /// A revoke that was folded into the next raise.
+    pub folded: bool,
+}
+
+/// The record of the pending raises cannot be read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PendingUnreadable;
+
+/// The door's durable record of the pending raises: written BEFORE a caller is told "not yet", read first when the door starts.
+pub trait PendingStore: Send + Sync {
+    /// What was recorded; `Ok(None)` when there is no record (a fresh store).
+    ///
+    /// # Errors
+    /// [`PendingUnreadable`]: the door then starts with a raise owed (see [`EpochRequests::with_store`]).
+    fn read(&self) -> Result<Option<Pending>, PendingUnreadable>;
+
+    /// Records `pending` durably; `false` when it could not be written.
+    fn write(&self, pending: Pending) -> bool;
+}
+
 #[derive(Default)]
 struct State {
     owed: bool,
     folded: bool,
     last_raise: Option<Duration>,
+}
+
+impl State {
+    const fn pending(&self) -> Pending {
+        Pending {
+            owed: self.owed,
+            folded: self.folded,
+        }
+    }
 }
 
 /// The port. `gap` is the shortest time between two raises that a revoke may cause.
@@ -54,6 +88,7 @@ pub struct EpochRequests<'a> {
     sink: &'a dyn EpochSink,
     audit: &'a dyn EpochAudit,
     gap: Duration,
+    store: Option<&'a dyn PendingStore>,
     state: Mutex<State>,
 }
 
@@ -71,8 +106,33 @@ impl<'a> EpochRequests<'a> {
             sink,
             audit,
             gap,
+            store: None,
             state: Mutex::new(State::default()),
         }
+    }
+
+    /// Makes the owed and folded raises durable. The record is read now: what was pending when the door stopped is pending again. A store
+    /// that has no record starts clean; a store that cannot be read starts with a raise OWED (the next `due` raises, which only tightens), so
+    /// a lost record can never lose a revoke.
+    #[must_use]
+    pub fn with_store(mut self, store: &'a dyn PendingStore) -> Self {
+        let pending = match store.read() {
+            Ok(recorded) => recorded.unwrap_or_default(),
+            Err(PendingUnreadable) => Pending {
+                owed: true,
+                folded: false,
+            },
+        };
+        let state = self.state.get_mut().unwrap_or_else(PoisonError::into_inner);
+        state.owed = pending.owed;
+        state.folded = pending.folded;
+        self.store = Some(store);
+        self
+    }
+
+    /// Writes the pending state; `true` when there is no store to write to or the write held.
+    fn keep(&self, state: &State) -> bool {
+        self.store.is_none_or(|store| store.write(state.pending()))
     }
 
     /// Asks for a raise at `now` (the host's monotonic reading).
@@ -86,8 +146,12 @@ impl<'a> EpochRequests<'a> {
             && state
                 .last_raise
                 .is_some_and(|last| now.saturating_sub(last) < self.gap);
-        let outcome = if over_rate {
+        // a revoke is folded only when the fold is DURABLE: a fold that cannot be written is raised now (that only tightens)
+        let folded = over_rate && {
             state.folded = true;
+            self.keep(&state)
+        };
+        let outcome = if folded {
             Err(NotRaised::Folded)
         } else {
             self.raise(&mut state, now)
@@ -120,10 +184,12 @@ impl<'a> EpochRequests<'a> {
             state.owed = false;
             state.folded = false;
             state.last_raise = Some(now);
+            self.keep(state);
             self.sink.announce(&event);
             Ok(())
         } else {
             state.owed = true;
+            self.keep(state);
             Err(NotRaised::Owed)
         }
     }

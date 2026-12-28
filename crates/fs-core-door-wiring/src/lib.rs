@@ -56,7 +56,10 @@ pub use decider::{BootWatch, ChainDecider};
 #[cfg(unix)]
 pub use epoch::{EpochRaiser, EpochSink, RecordWatch, Reloaded};
 #[cfg(unix)]
-pub use epoch_request::{EpochAudit, EpochReason, EpochRequests, NotRaised};
+pub use epoch_request::{
+    EpochAudit, EpochReason, EpochRequests, NotRaised, Pending, PendingStore,
+    PendingUnreadable,
+};
 pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
