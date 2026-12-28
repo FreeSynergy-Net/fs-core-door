@@ -14,9 +14,9 @@ name = "fs_core_door_guard"
 
 [dependencies]
 # The values (checked names, object id, person reference), the contract names (actor, participant, seat kind) and the error codes of the core.
-fs-core-value = { version = "0.3.0", registry = "freesynergy" }
+fs-core-value = { version = "0.4.0", registry = "freesynergy" }
 fs-core-contract = { version = "0.1.0", registry = "freesynergy" }
-fs-core-code = { version = "0.3.0", registry = "freesynergy" }
+fs-core-code = { version = "0.4.0", registry = "freesynergy" }
 # The one SHA-256 for the digest of the bound guard set.
 sha2 = "0.11"
 
