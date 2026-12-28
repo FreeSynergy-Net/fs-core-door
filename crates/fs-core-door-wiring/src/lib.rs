@@ -29,6 +29,8 @@ mod image;
 #[cfg(unix)]
 mod peer_images;
 #[cfg(unix)]
+mod pin_check;
+#[cfg(unix)]
 mod plan_key_word;
 #[cfg(unix)]
 mod plan_place;
@@ -51,6 +53,8 @@ pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
 pub use peer_images::NodePeerImages;
+#[cfg(unix)]
+pub use pin_check::{TrustedFilePin, WallClock};
 #[cfg(unix)]
 pub use plan_key_word::{ConfirmCreation, CreateAudit, CreateReason, PlanKeyCreate};
 #[cfg(unix)]

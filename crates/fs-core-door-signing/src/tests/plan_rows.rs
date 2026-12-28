@@ -146,3 +146,38 @@ fn a_plan_changed_after_it_was_signed_is_refused() {
         Reason::Signature
     );
 }
+
+fn pins_text(key_line: &str, extra: &str) -> TrustedKeys {
+    keys(&format!("{extra}{key_line}"))
+}
+
+fn plan_line(role: &str, before: i64, after: &str) -> String {
+    format!(
+        "key {role} {} {before} {after} {}\n",
+        PRINT_P.trim(),
+        KEY_P.trim()
+    )
+}
+
+#[test]
+fn a_key_is_pinned_for_a_role_only_inside_its_window_when_not_revoked_and_when_the_clock_is_believable() {
+    let print = PRINT_P.trim();
+    let at = now();
+    let ms = at.millis();
+    // pinned for the role plan with no limit
+    assert!(pins_text(&plan_line("plan", 0, "-"), "").pins(crate::Role::Plan, print, at));
+    // the same key pinned for another role is not a plan key
+    assert!(!pins_text(&plan_line("package", 0, "-"), "").pins(crate::Role::Plan, print, at));
+    // another fingerprint is not pinned
+    assert!(!pins_text(&plan_line("plan", 0, "-"), "").pins(crate::Role::Plan, "00", at));
+    // outside the window (not yet valid, already over)
+    let future = ms + 3_600_000;
+    assert!(!pins_text(&plan_line("plan", future, "-"), "").pins(crate::Role::Plan, print, at));
+    assert!(!pins_text(&plan_line("plan", 0, "1000"), "").pins(crate::Role::Plan, print, at));
+    // revoked: the revoked list wins
+    let revoked = format!("revoked {print}\n");
+    assert!(!pins_text(&plan_line("plan", 0, "-"), &revoked).pins(crate::Role::Plan, print, at));
+    // a clock behind the latest time the file has seen is not believed
+    let seen = format!("latest-seen {}\n", ms + 3_600_000);
+    assert!(!pins_text(&plan_line("plan", 0, "-"), &seen).pins(crate::Role::Plan, print, at));
+}

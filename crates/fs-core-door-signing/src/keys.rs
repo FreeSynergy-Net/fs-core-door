@@ -177,6 +177,22 @@ impl TrustedKeys {
         )
     }
 
+    /// Whether a key with this fingerprint (lower-case hex) is pinned for `role` and could sign at `now`: the clock is believable, the key
+    /// is not revoked (the revoked list wins) and `now` lies inside its window. It says what [`verify_detached`](crate::verify_detached)
+    /// would accept of the KEY; it checks no signature.
+    #[must_use]
+    pub fn pins(&self, role: Role, fingerprint: &str, now: Utc) -> bool {
+        let at = now.millis();
+        self.clock_ok(now)
+            && !self.revoked.iter().any(|revoked| revoked == fingerprint)
+            && self.entries.iter().any(|entry| {
+                entry.role == role
+                    && entry.fingerprint == fingerprint
+                    && at >= entry.not_before
+                    && entry.not_after.is_none_or(|end| at <= end)
+            })
+    }
+
     /// Whether the clock may be believed: not behind the latest time the file has seen.
     #[must_use]
     pub fn clock_ok(&self, now: Utc) -> bool {
