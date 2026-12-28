@@ -7,14 +7,10 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
-use std::sync::Mutex;
 use std::time::Duration;
 
 use fs_core_connector::{Answer, Handler as _};
-use fs_core_door_service::PlanReader;
-use fs_core_door_service::{
-    Approval, KeyUnavailable, PlanKey, PlanSigner, PlanView, SignAsk, SignAudit, SignReason,
-};
+use fs_core_door_service::{PlanSigner, SignAsk};
 use fs_core_door_signing::{KeyPlanVerifier, TrustedKeys};
 use fs_core_door_wiring::{Clocks, PersonInput, PlanPlacer, PlanWords, SignAndPlace};
 use fs_core_door_wiring_kit::TestDoor;
@@ -22,57 +18,9 @@ use fs_core_os::PlanId;
 use fs_core_time::Utc;
 use fs_core_value::Reference;
 
-const PLAN: &[u8] = include_bytes!("../../fs-core-door-signing/tests/data/plan-ok.bin");
-const SIG: &str = include_str!("../../fs-core-door-signing/tests/data/plan-ok.sig.hex");
-const OTHER_SIG: &str = include_str!("../../fs-core-door-signing/tests/data/plan-other.sig.hex");
-const KEY_P: &str = include_str!("../../fs-core-door-signing/tests/data/key-p.pub.hex");
-const PRINT_P: &str = include_str!("../../fs-core-door-signing/tests/data/plan-p.fingerprint");
+mod plan_place_support;
 
-fn unhex(text: &str) -> Vec<u8> {
-    let text = text.trim();
-    (0..text.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
-        .collect()
-}
-
-/// The key that signs: a fixture signature (the key adapter is another crate).
-struct Fixture(&'static str);
-impl PlanKey for Fixture {
-    fn sign(&self, _bytes: &[u8]) -> Result<Vec<u8>, KeyUnavailable> {
-        Ok(unhex(self.0))
-    }
-}
-
-/// The fixture plan is older than the plan format (it has no repository line), so the typed reader has its own rows elsewhere and this
-/// file reads the one fixture plan with a plain view.
-struct Reads;
-impl PlanReader for Reads {
-    fn view(&self, bytes: &[u8]) -> Option<PlanView> {
-        (bytes == PLAN).then(|| PlanView {
-            package: "tasks".to_owned(),
-            version: "1.2.3".to_owned(),
-            source: "repo-a".to_owned(),
-            digest: "00".repeat(32),
-        })
-    }
-}
-
-struct Yes;
-impl Approval for Yes {
-    fn approves(&self, _: &Reference, _: &PlanId, _: &PlanView) -> bool {
-        true
-    }
-}
-
-#[derive(Default)]
-struct Audit(Mutex<Vec<SignReason>>);
-impl SignAudit for Audit {
-    fn signed(&self, _: &Reference, _: &PlanId, _: &PlanView) {}
-    fn refused(&self, _: &Reference, reason: SignReason) {
-        self.0.lock().unwrap().push(reason);
-    }
-}
+use plan_place_support::{Audit, Fixture, KEY_P, OTHER_SIG, PLAN, PRINT_P, Reads, SIG, Yes};
 
 fn private(name: &str) -> std::path::PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
