@@ -17,15 +17,15 @@ key = "Control+Alt+Escape"
 # `Primary+<key>` of every program: only the listed Cmd chords are reserved there.
 [[chord]]
 key = "Meta+Q"
-platforms = ["mac"]
+platforms = ["apple"]
 
 [[chord]]
 key = "Meta+Space"
-platforms = ["mac"]
+platforms = ["apple"]
 
 [[chord]]
 key = "Meta+Tab"
-platforms = ["mac"]
+platforms = ["apple"]
 
 # The keys of the consent prompt: while a prompt of the trusted layer is up, these are the prompt's own and every other shortcut is held
 # back. Enter does NOT accept: it activates the focused button, and the focus starts on Deny. Escape denies at once.

@@ -105,7 +105,7 @@ fn platforms(names: Option<Vec<String>>) -> Result<Where, TableRefused> {
         .map(|name| match name.as_str() {
             "linux" => Ok(Platform::Linux),
             "windows" => Ok(Platform::Windows),
-            "mac" => Ok(Platform::Mac),
+            "apple" => Ok(Platform::Mac),
             _ => Err(TableRefused {
                 reason: "an unknown platform",
             }),

@@ -15,7 +15,8 @@ use fs_core_door_service::{
 };
 use fs_core_door_signing::{KeyPlanVerifier, TrustedKeys};
 use fs_core_door_service::PlanReader;
-use fs_core_door_wiring::{PlanPlacer, SignAndPlace};
+use fs_core_connector::{Answer, Handler as _};
+use fs_core_door_wiring::{Clocks, PersonInput, PlanPlacer, PlanWords, SignAndPlace};
 use fs_core_door_wiring_kit::TestDoor;
 use fs_core_os::PlanId;
 use fs_core_time::Utc;
@@ -184,4 +185,74 @@ fn a_folder_that_is_not_private_is_refused() {
     let folder = private("place-open");
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert!(PlanPlacer::open(fs_core_os::this_node(), &folder).is_err());
+}
+
+struct Input(bool);
+impl PersonInput for Input {
+    fn behind(&self, _: &fs_core_door_client::Verified) -> bool {
+        self.0
+    }
+}
+
+struct Now;
+impl Clocks for Now {
+    fn monotonic(&self) -> Duration {
+        Duration::from_secs(1)
+    }
+    fn wall(&self) -> Utc {
+        now()
+    }
+}
+
+fn verified_call(name: &str) -> fs_core_door_client::Verified {
+    let door = TestDoor::new(&private(&format!("{name}-door")), "host-x").unwrap();
+    door.open_writes().unwrap();
+    let stamp = door.stamp_for("person:a").unwrap();
+    door.client()
+        .verify(&TestDoor::facts(), Some(&stamp))
+        .unwrap()
+}
+
+#[test]
+fn the_plan_word_entry_signs_and_places_for_tag_one_and_refuses_everything_else_equally() {
+    let folder = private("place-entry");
+    let placer = PlanPlacer::open(fs_core_os::this_node(), &folder).unwrap();
+    let (reader, audit, verify) = (Reads, Audit::default(), verifier());
+    let key = Fixture(SIG);
+    let signer = PlanSigner::new(&reader, &Yes, &key, &audit, Duration::from_secs(60), 5);
+    let chain = SignAndPlace::new(&signer, &verify, &placer);
+    let create_folder = private("place-entry-key");
+    let created = fs_core_door_wiring::PlanKeyCreate::new(&NoCreate, &NoCreateAudit, &create_folder);
+    let words = PlanWords::new(&chain, &created, Input(true), Now);
+    let call = verified_call("place-entry");
+    let mut body = vec![fs_core_door_wiring::SIGN_PLAN];
+    body.extend_from_slice(PLAN);
+    let Answer::Body(id) = words.handle(&call, &body) else {
+        panic!("not signed");
+    };
+    assert_eq!(id, PlanId::of_plan(PLAN).to_hex().into_bytes());
+    assert_eq!(names(&folder).len(), 2);
+    for bad in [&[][..], &[9][..], &[fs_core_door_wiring::CREATE_KEY, 1][..]] {
+        assert_eq!(words.handle(&call, bad), Answer::Refused("plan-word-refused"));
+    }
+    // without a person's real input behind the call nothing is signed
+    let other = private("place-entry-2");
+    let placer2 = PlanPlacer::open(fs_core_os::this_node(), &other).unwrap();
+    let chain2 = SignAndPlace::new(&signer, &verify, &placer2);
+    let words2 = PlanWords::new(&chain2, &created, Input(false), Now);
+    assert_eq!(words2.handle(&call, &body), Answer::Refused("plan-word-refused"));
+    assert!(names(&other).is_empty());
+}
+
+struct NoCreate;
+impl fs_core_door_wiring::ConfirmCreation for NoCreate {
+    fn confirms(&self, _: &Reference) -> bool {
+        false
+    }
+}
+
+struct NoCreateAudit;
+impl fs_core_door_wiring::CreateAudit for NoCreateAudit {
+    fn created(&self, _: &Reference, _: &str) {}
+    fn refused(&self, _: &Reference, _: fs_core_door_wiring::CreateReason) {}
 }
