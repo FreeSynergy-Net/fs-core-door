@@ -48,7 +48,9 @@ mod rights;
 #[cfg(unix)]
 pub use book::SeatBook;
 #[cfg(unix)]
-pub use break_glass::{BreakGlassAudit, BreakGlassStop};
+pub use break_glass::{
+    BreakGlassAudit, BreakGlassStop, NamedStop, StopLedger, TrustedFileNamed,
+};
 #[cfg(unix)]
 pub use decider::{BootWatch, ChainDecider};
 #[cfg(unix)]
