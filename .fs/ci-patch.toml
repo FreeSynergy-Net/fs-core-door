@@ -8,9 +8,9 @@ fs-core-value = { git = "https://github.com/FreeSynergy-Net/fs-core-registry", r
 fs-core-time = { git = "https://github.com/FreeSynergy-Net/fs-core-registry", rev = "d17fbc62628d60e324f668cc704035f4ab375ca7" }
 fs-core-command = { git = "https://github.com/FreeSynergy-Net/fs-core-registry", rev = "d17fbc62628d60e324f668cc704035f4ab375ca7" }
 fs-core-code = { git = "https://github.com/FreeSynergy-Net/fs-core-registry", rev = "d17fbc62628d60e324f668cc704035f4ab375ca7" }
-fs-core-contract = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "efed992c194220e431712aff49638538e82436d2" }
-fs-core-os = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "efed992c194220e431712aff49638538e82436d2" }
-fs-core-connector = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "efed992c194220e431712aff49638538e82436d2" }
+fs-core-contract = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "b55eff0ccf46924d8508503c849ac12fad3c0075" }
+fs-core-os = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "b55eff0ccf46924d8508503c849ac12fad3c0075" }
+fs-core-connector = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "b55eff0ccf46924d8508503c849ac12fad3c0075" }
 fs-core-install-plan = { git = "https://github.com/FreeSynergy-Net/fs-core-connector", rev = "923b72bf8ed6f817679ba7364a57323007287f54" }
 fs-core-format-toml = { git = "https://github.com/FreeSynergy-Net/fs-core-format", rev = "ea6e5d3e0df529cb744115d83204e9fc3f1d36a5" }
 fs-core-format-shortcut = { git = "https://github.com/FreeSynergy-Net/fs-core-format", rev = "c2e364c640c339160420ed1d1ba1347993962ff5" }
