@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use fs_core_door_keys::Focus;
+use fs_core_format_shortcut::{Platform, Shortcut};
 use fs_core_door_service::{Approval as _, PlanView};
 use fs_core_door_wiring::{Input, PinCheck, PromptApproval, Sitting, TrustedSurface};
 use fs_core_os::PlanId;
@@ -20,7 +21,7 @@ fn ms(n: u64) -> Duration {
 
 fn key(name: &str) -> Input {
     Input::Key {
-        key: name.to_owned(),
+        key: Shortcut::parse(name).unwrap(),
         repeat: false,
         down_before_drawn: false,
     }
@@ -80,6 +81,7 @@ fn run(script: Option<Vec<(Input, Duration)>>, pinned: bool) -> (bool, u32) {
             shown: shown.clone(),
         },
         Pinned(pinned),
+        Platform::Linux,
         Duration::from_secs(30),
     );
     let said = approval.approves(
@@ -94,25 +96,25 @@ fn run(script: Option<Vec<(Input, Duration)>>, pinned: bool) -> (bool, u32) {
 fn tab_to_accept_wait_the_guard_time_and_enter_approves() {
     // Tab at 100 ms moves the focus to Accept and starts its guard (750 ms); Enter at 200 ms is too early and does nothing; Enter at
     // 900 ms is after the guard and approves.
-    let script = vec![(key("tab"), ms(100)), (key("enter"), ms(200)), (key("enter"), ms(900))];
+    let script = vec![(key("Tab"), ms(100)), (key("Enter"), ms(200)), (key("Enter"), ms(900))];
     assert_eq!(run(Some(script), true), (true, 1));
 }
 
 #[test]
 fn enter_on_the_deny_button_and_escape_both_refuse() {
-    assert_eq!(run(Some(vec![(key("enter"), ms(900))]), true), (false, 1));
-    assert_eq!(run(Some(vec![(key("escape"), ms(10))]), true), (false, 1));
+    assert_eq!(run(Some(vec![(key("Enter"), ms(900))]), true), (false, 1));
+    assert_eq!(run(Some(vec![(key("Escape"), ms(10))]), true), (false, 1));
 }
 
 #[test]
 fn a_held_key_a_repeat_and_an_early_pointer_never_approve() {
     let held = Input::Key {
-        key: "enter".to_owned(),
+        key: Shortcut::parse("Enter").unwrap(),
         repeat: false,
         down_before_drawn: true,
     };
     let repeat = Input::Key {
-        key: "enter".to_owned(),
+        key: Shortcut::parse("Enter").unwrap(),
         repeat: true,
         down_before_drawn: false,
     };
@@ -121,7 +123,7 @@ fn a_held_key_a_repeat_and_an_early_pointer_never_approve() {
         started_before_drawn: false,
     };
     let script = vec![
-        (key("tab"), ms(100)),
+        (key("Tab"), ms(100)),
         (held, ms(1000)),
         (repeat, ms(1100)),
         (early, ms(300)),
@@ -142,13 +144,13 @@ fn an_accept_pointer_press_after_the_guard_approves_and_one_that_began_before_th
 #[test]
 fn a_sitting_that_ends_or_runs_out_of_time_is_not_an_approval() {
     assert_eq!(run(Some(Vec::new()), true), (false, 1));
-    let script = vec![(key("tab"), ms(100)), (key("enter"), Duration::from_secs(60))];
+    let script = vec![(key("Tab"), ms(100)), (key("Enter"), Duration::from_secs(60))];
     assert_eq!(run(Some(script), true), (false, 1));
 }
 
 #[test]
 fn no_surface_or_a_plan_key_that_is_not_pinned_is_not_an_approval_and_an_unpinned_key_is_never_shown() {
     assert_eq!(run(None, true), (false, 1));
-    let script = vec![(key("tab"), ms(100)), (key("enter"), ms(900))];
+    let script = vec![(key("Tab"), ms(100)), (key("Enter"), ms(900))];
     assert_eq!(run(Some(script), false), (false, 0));
 }

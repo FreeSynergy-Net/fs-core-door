@@ -1,18 +1,17 @@
 //! The table of the reserved keys: the data file read once, checked, and held as a read-only value.
 //!
-//! Pattern: Registry as data (see the crate header).
+//! Pattern: Registry as data (see the crate header). Every key is a [`Shortcut`] of the one notation of `fs-core-format-shortcut`; this
+//! crate has no spelling of its own.
 
 use std::sync::OnceLock;
 use std::time::Duration;
 
+use fs_core_format_shortcut::{Modifiers, Platform, Shortcut};
 use fs_core_format_toml::parse_toml;
 use serde::Deserialize;
 
 /// The format key of the table file.
-pub const FORMAT: &str = "fs-reserved-keys/1";
-
-/// The modifiers in their one order.
-pub const MODIFIER_ORDER: [&str; 4] = ["ctrl", "alt", "shift", "meta"];
+pub const FORMAT: &str = "fs-reserved-keys/2";
 
 const TABLE: &str = include_str!("../data/reserved-keys.toml");
 
@@ -37,6 +36,7 @@ struct RawGuard {
 #[serde(deny_unknown_fields)]
 struct RawChord {
     key: String,
+    platforms: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -50,6 +50,7 @@ struct RawPrompt {
 #[serde(deny_unknown_fields)]
 struct RawModifier {
     name: String,
+    platforms: Vec<String>,
 }
 
 /// What a key of the consent prompt does.
@@ -76,45 +77,64 @@ pub struct TableRefused {
     pub reason: &'static str,
 }
 
+/// The platforms a line holds on (`None` in the file: all of them).
+type Where = Vec<Platform>;
+
 /// The keys the trusted layer keeps. Read-only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReservedKeys {
-    chords: Vec<String>,
-    prompt: Vec<(String, Action)>,
+    chords: Vec<(Shortcut, Where)>,
+    prompt: Vec<(Shortcut, Action)>,
     arm_after: Duration,
-    modifiers: Vec<String>,
+    modifiers: Vec<(Modifiers, Where)>,
 }
 
-/// Whether `key` is in the one spelling: kebab case, known modifiers once each in their order, then exactly one key word.
-#[must_use]
-pub fn is_spelled(key: &str) -> bool {
-    let mut parts: Vec<&str> = key.split('-').collect();
-    let Some(last) = parts.pop() else {
-        return false;
+const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Mac];
+
+fn platforms(names: Option<Vec<String>>) -> Result<Where, TableRefused> {
+    let Some(names) = names else {
+        return Ok(ALL.to_vec());
     };
-    // a key word may itself contain `-` (`arrow-left`): take modifiers from the front while they are modifiers in order
-    let mut next = 0;
-    let mut rest = Vec::new();
-    for part in parts {
-        if rest.is_empty()
-            && next < MODIFIER_ORDER.len()
-            && let Some(at) = MODIFIER_ORDER[next..].iter().position(|m| *m == part)
-        {
-            next += at + 1;
-            continue;
-        }
-        rest.push(part);
+    if names.is_empty() {
+        return Err(TableRefused {
+            reason: "a line names no platform",
+        });
     }
-    rest.push(last);
-    let word = rest.join("-");
-    !word.is_empty()
-        && word.split('-').all(|piece| {
-            !piece.is_empty()
-                && piece
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    names
+        .iter()
+        .map(|name| match name.as_str() {
+            "linux" => Ok(Platform::Linux),
+            "windows" => Ok(Platform::Windows),
+            "mac" => Ok(Platform::Mac),
+            _ => Err(TableRefused {
+                reason: "an unknown platform",
+            }),
         })
-        && !word.split('-').any(|piece| MODIFIER_ORDER.contains(&piece))
+        .collect()
+}
+
+/// A modifier of the table: one of the four that name a physical key (`Primary` is a spelling of Control or Meta, never reserved by name).
+fn one_modifier(name: &str) -> Result<Modifiers, TableRefused> {
+    let mut modifiers = Modifiers::default();
+    match name {
+        "Control" => modifiers.control = true,
+        "Alt" => modifiers.alt = true,
+        "Shift" => modifiers.shift = true,
+        "Meta" => modifiers.meta = true,
+        _ => {
+            return Err(TableRefused {
+                reason: "an unknown modifier",
+            });
+        }
+    }
+    Ok(modifiers)
+}
+
+fn has(held: Modifiers, wanted: Modifiers) -> bool {
+    (!wanted.control || held.control)
+        && (!wanted.alt || held.alt)
+        && (!wanted.shift || held.shift)
+        && (!wanted.meta || held.meta)
 }
 
 impl ReservedKeys {
@@ -131,8 +151,8 @@ impl ReservedKeys {
     /// Reads a table text.
     ///
     /// # Errors
-    /// [`TableRefused`] for text that does not read, a key that is not in the one spelling, an unknown modifier or answer, or an
-    /// empty part (a table with no chord, no prompt key or no modifier is refused: it would silently keep nothing).
+    /// [`TableRefused`] for text that does not read, a key that is not a shortcut of the one notation, an unknown platform, modifier or
+    /// answer, or an empty part (a table with no chord, no prompt key or no modifier is refused: it would silently keep nothing).
     pub fn read(text: &str) -> Result<Self, TableRefused> {
         let refuse = |reason| TableRefused { reason };
         let raw: Raw = parse_toml(text, FORMAT).map_err(|e| refuse(e.reason))?;
@@ -141,23 +161,18 @@ impl ReservedKeys {
         }
         let mut modifiers = Vec::new();
         for m in raw.modifier {
-            if !MODIFIER_ORDER.contains(&m.name.as_str()) {
-                return Err(refuse("an unknown modifier"));
-            }
-            modifiers.push(m.name);
+            modifiers.push((one_modifier(&m.name)?, platforms(Some(m.platforms))?));
         }
         let mut chords = Vec::new();
         for c in raw.chord {
-            if !is_spelled(&c.key) {
-                return Err(refuse("a chord is not in the one spelling"));
-            }
-            chords.push(c.key);
+            let shortcut =
+                Shortcut::parse(&c.key).map_err(|_| refuse("a chord is not a shortcut"))?;
+            chords.push((shortcut, platforms(c.platforms)?));
         }
         let mut prompt = Vec::new();
         for p in raw.prompt {
-            if !is_spelled(&p.key) {
-                return Err(refuse("a prompt key is not in the one spelling"));
-            }
+            let shortcut =
+                Shortcut::parse(&p.key).map_err(|_| refuse("a prompt key is not a shortcut"))?;
             let action = match p.action.as_str() {
                 "activate-focused" => Action::ActivateFocused,
                 "deny" => Action::Deny,
@@ -165,7 +180,7 @@ impl ReservedKeys {
                 "focus-previous" => Action::FocusPrevious,
                 _ => return Err(refuse("an unknown action")),
             };
-            prompt.push((p.key, action));
+            prompt.push((shortcut, action));
         }
         if !GUARD_BOUNDS_MS.contains(&raw.guard.arm_after_ms) {
             return Err(refuse("the guard time is outside its bounds"));
@@ -178,16 +193,20 @@ impl ReservedKeys {
         })
     }
 
-    /// The chords of the operating system, in the one spelling.
-    #[must_use]
-    pub fn chords(&self) -> &[String] {
-        &self.chords
+    /// The chords the trusted layer keeps on `platform`.
+    pub fn chords(&self, platform: Platform) -> impl Iterator<Item = &Shortcut> {
+        self.chords
+            .iter()
+            .filter(move |(_, on)| on.contains(&platform))
+            .map(|(shortcut, _)| shortcut)
     }
 
-    /// The modifiers whose every combination is reserved.
-    #[must_use]
-    pub fn reserved_modifiers(&self) -> &[String] {
-        &self.modifiers
+    /// The modifiers whose every combination is reserved on `platform` (each as a value with that one key set).
+    pub fn reserved_modifiers(&self, platform: Platform) -> impl Iterator<Item = Modifiers> + '_ {
+        self.modifiers
+            .iter()
+            .filter(move |(_, on)| on.contains(&platform))
+            .map(|(modifiers, _)| *modifiers)
     }
 
     /// How long after the prompt is fully drawn the Accept button arms.
@@ -198,36 +217,29 @@ impl ReservedKeys {
 
     /// What the key does while a consent prompt is up; `None` for a key that is not a key of the prompt.
     #[must_use]
-    pub fn prompt_action(&self, key: &str) -> Option<Action> {
+    pub fn prompt_action(&self, key: &Shortcut, platform: Platform) -> Option<Action> {
         self.prompt
             .iter()
-            .find(|(own, _)| own == key)
+            .find(|(own, _)| own.same_as(key, platform))
             .map(|(_, action)| *action)
     }
 
-    /// Whether `key` (in the one spelling) is reserved when NO prompt is up: a chord of the table, or a combination with a reserved
-    /// modifier. A key that is not in the one spelling is reserved too (it cannot be told, so it is never handed out).
+    /// Whether `key` is reserved on `platform` when NO prompt is up: a chord of the table that holds there, or a combination that has a
+    /// modifier reserved there (`Primary` is resolved first, so on macOS `Primary+S` is Cmd+S and is free while Cmd+Q is listed).
     #[must_use]
-    pub fn is_reserved(&self, key: &str) -> bool {
-        if !is_spelled(key) {
+    pub fn is_reserved(&self, key: &Shortcut, platform: Platform) -> bool {
+        if self.chords(platform).any(|chord| chord.same_as(key, platform)) {
             return true;
         }
-        if self.chords.iter().any(|chord| chord == key) {
-            return true;
-        }
-        // the modifiers are the leading words that are modifiers; the last word is the key itself, never a modifier
-        let words: Vec<&str> = key.split('-').collect();
-        let leading = &words[..words.len() - 1];
-        leading
-            .iter()
-            .take_while(|word| MODIFIER_ORDER.contains(word))
-            .any(|word| self.modifiers.iter().any(|reserved| reserved == word))
+        let held = key.modifiers().resolved(platform);
+        self.reserved_modifiers(platform)
+            .any(|reserved| has(held, reserved))
     }
 
     /// Whether `key` is reserved WHILE a consent prompt is up: everything is (the prompt's own keys answer the prompt, every other
     /// shortcut is held back).
     #[must_use]
-    pub fn is_reserved_while_prompt(&self, _key: &str) -> bool {
+    pub const fn is_reserved_while_prompt(&self, _key: &Shortcut, _platform: Platform) -> bool {
         true
     }
 }

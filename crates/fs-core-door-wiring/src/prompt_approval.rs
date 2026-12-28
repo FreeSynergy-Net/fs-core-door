@@ -9,6 +9,7 @@
 use std::time::Duration;
 
 use fs_core_door_keys::{Focus, KeyPress, Outcome, Prompt, ReservedKeys};
+use fs_core_format_shortcut::{Platform, Shortcut};
 use fs_core_door_service::{Approval, PlanView};
 use fs_core_os::PlanId;
 use fs_core_value::Reference;
@@ -16,10 +17,10 @@ use fs_core_value::Reference;
 /// What the trusted surface reports of the person, in the order it happens.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Input {
-    /// A key press (the key in the one spelling of the key table).
+    /// A key press (the key as a shortcut of the one notation; a key that is no shortcut is not reported as a key).
     Key {
         /// The key.
-        key: String,
+        key: Shortcut,
         /// Whether this is a repeat of a held key.
         repeat: bool,
         /// Whether the key was already down before the prompt was fully drawn.
@@ -63,17 +64,19 @@ pub struct PromptApproval<S, P> {
     surface: S,
     pinned: P,
     table: &'static ReservedKeys,
+    platform: Platform,
     wait: Duration,
 }
 
 impl<S, P> PromptApproval<S, P> {
-    /// An approval that waits at most `wait` after the prompt is drawn; the keys are those of the built-in table.
+    /// An approval that waits at most `wait` after the prompt is drawn; the keys are those of the built-in table, read for `platform`.
     #[must_use]
-    pub fn new(surface: S, pinned: P, wait: Duration) -> Self {
+    pub fn new(surface: S, pinned: P, platform: Platform, wait: Duration) -> Self {
         Self {
             surface,
             pinned,
             table: ReservedKeys::builtin(),
+            platform,
             wait,
         }
     }
@@ -89,7 +92,7 @@ impl<S: TrustedSurface, P: PinCheck> Approval for PromptApproval<S, P> {
         };
         let drawn = sitting.drawn_at();
         let until = drawn.saturating_add(self.wait);
-        let mut prompt = Prompt::drawn(self.table, drawn);
+        let mut prompt = Prompt::drawn(self.table, self.platform, drawn);
         while let Some((input, now)) = sitting.next(until) {
             if now > until {
                 return false;

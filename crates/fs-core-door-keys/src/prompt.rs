@@ -6,6 +6,8 @@
 
 use std::time::Duration;
 
+use fs_core_format_shortcut::{Platform, Shortcut};
+
 use crate::table::{Action, ReservedKeys};
 
 /// The two buttons.
@@ -20,8 +22,8 @@ pub enum Focus {
 /// One key press as the compositor sees it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyPress<'a> {
-    /// The key in the one spelling.
-    pub key: &'a str,
+    /// The key as a shortcut of the one notation.
+    pub key: &'a Shortcut,
     /// Whether this is a repeat of a held key.
     pub repeat: bool,
     /// Whether the key was already down before the prompt was fully drawn.
@@ -45,6 +47,7 @@ pub enum Outcome {
 #[derive(Debug)]
 pub struct Prompt<'t> {
     table: &'t ReservedKeys,
+    platform: Platform,
     /// When the guard time of the Accept button started: the moment the prompt was drawn, or the last moment the focus moved onto Accept.
     guard_from: Duration,
     focus: Focus,
@@ -53,9 +56,10 @@ pub struct Prompt<'t> {
 impl<'t> Prompt<'t> {
     /// A prompt fully drawn at `drawn_at` (the host's monotonic reading); the focus is on Deny.
     #[must_use]
-    pub const fn drawn(table: &'t ReservedKeys, drawn_at: Duration) -> Self {
+    pub const fn drawn(table: &'t ReservedKeys, platform: Platform, drawn_at: Duration) -> Self {
         Self {
             table,
+            platform,
             guard_from: drawn_at,
             focus: Focus::Deny,
         }
@@ -83,7 +87,7 @@ impl<'t> Prompt<'t> {
 
     /// One key press at `now`.
     pub fn press(&mut self, press: &KeyPress<'_>, now: Duration) -> Outcome {
-        let Some(action) = self.table.prompt_action(press.key) else {
+        let Some(action) = self.table.prompt_action(press.key, self.platform) else {
             return Outcome::Nothing;
         };
         match action {
