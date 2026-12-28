@@ -22,7 +22,8 @@ fs-core-connector = { version = "0.1.0", registry = "freesynergy" }
 fs-core-time = { version = "0.4.0", registry = "freesynergy" }
 fs-core-value = { version = "0.4.0", registry = "freesynergy" }
 fs-core-command = { version = "0.4.0", registry = "freesynergy" }
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
-
-[dev-dependencies]
+fs-core-door-plan-key = { version = "0.1.0", path = "../fs-core-door-plan-key" }
+fs-core-door-signing = { version = "0.1.0", path = "../fs-core-door-signing" }
 tempfile = "3"
+fs-core-os = { version = "0.1.0", registry = "freesynergy" }
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }

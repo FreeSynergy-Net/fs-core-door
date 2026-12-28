@@ -270,3 +270,37 @@ impl fs_core_door_wiring::CreateAudit for NoCreateAudit {
     fn created(&self, _: &Reference, _: &str) {}
     fn refused(&self, _: &Reference, _: fs_core_door_wiring::CreateReason) {}
 }
+
+#[test]
+fn the_kit_makes_a_signed_pair_that_the_helpers_verifier_accepts_and_a_flipped_byte_it_refuses() {
+    use std::io::Cursor;
+    // a plan of the one format, as the one writer renders it
+    let draft = fs_core_install_plan::PlanDraft::new(
+        <fs_core_value::PackageName as fs_core_value::CheckedName>::parse("tasks").unwrap(),
+        <fs_core_value::Version as fs_core_value::CheckedName>::parse("1.2.3").unwrap(),
+        <fs_core_os::PackageSystemName as fs_core_value::CheckedName>::parse("rpm").unwrap(),
+        <fs_core_os::RepoId as fs_core_value::CheckedName>::parse("repo-a").unwrap(),
+        fs_core_install_plan::StagedDigest::from_hex(&"00".repeat(32)).unwrap(),
+        fs_core_install_plan::StagedName::parse("tasks-1.2.3.rpm").unwrap(),
+    );
+    let rendered = draft.render().unwrap();
+    let pair = fs_core_door_wiring_kit::signed_pair(rendered.bytes()).unwrap();
+    let keys = TrustedKeys::from_text_for_kit(&pair.trusted_keys_text).unwrap();
+    let verifier = KeyPlanVerifier::new(keys, Duration::ZERO);
+    let verified = verifier
+        .verify(
+            &pair.id,
+            Cursor::new(pair.plan_file.clone()),
+            &pair.signature,
+            now(),
+        )
+        .unwrap();
+    assert_eq!(verified.bytes(), rendered.bytes());
+    let mut flipped = pair.plan_file.clone();
+    flipped[20] ^= 1;
+    assert!(
+        verifier
+            .verify(&pair.id, Cursor::new(flipped), &pair.signature, now())
+            .is_err()
+    );
+}
