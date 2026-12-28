@@ -55,7 +55,8 @@ pub trait StopLedger: Send + Sync {
     /// The id the break-glass was already used for; `None` without a record.
     fn used_for(&self) -> Option<u64>;
 
-    /// Records "break-glass used for `id`" durably; `false` when it could not be written (then nothing reopens).
+    /// Records "break-glass used for `id`" durably, as ONE atomic check-and-record: `false` when a use is already recorded for `id` or
+    /// it could not be written (then nothing reopens), so two door sources on one ledger cannot both reopen.
     fn record_used(&self, id: u64) -> bool;
 }
 
