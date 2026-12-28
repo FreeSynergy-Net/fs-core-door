@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use fs_core_door_signing::FileFacts;
 use fs_core_door_guard::{StopReading, StopScope, StopSource, StopState, StopUnreadable};
 use fs_core_door_wiring::{BreakGlassAudit, BreakGlassStop};
 
@@ -33,7 +34,7 @@ impl StopSource for Unreadable {
 #[derive(Default)]
 struct Audit(Mutex<Vec<u64>>);
 impl BreakGlassAudit for &Audit {
-    fn reopened(&self, id: u64, _: &Path) {
+    fn reopened(&self, id: u64, _: &Path, _: &FileFacts) {
         self.0.lock().unwrap().push(id);
     }
 }

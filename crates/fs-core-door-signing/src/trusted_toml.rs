@@ -30,6 +30,36 @@ pub fn read_trusted_toml<T: DeserializeOwned>(
     format: &str,
     max_bytes: u64,
 ) -> Result<T, TomlRefused> {
+    read_trusted_toml_with_facts(path, floor, format, max_bytes).map(|(value, _)| value)
+}
+
+/// What the door saw of the file it read, taken from the SAME open handle that was read (never from the path again): for the audit line of
+/// a word that acts on the file's say-so.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FileFacts {
+    /// The owner (user id).
+    pub owner: u32,
+    /// The permission bits (the low 12 bits of the mode).
+    pub mode: u32,
+    /// The device and the inode: the identity of the file.
+    pub device: u64,
+    /// The inode.
+    pub inode: u64,
+    /// The time of the last change, in seconds since the epoch.
+    pub modified: i64,
+}
+
+/// [`read_trusted_toml`] and the facts of the open file.
+///
+/// # Errors
+/// As [`read_trusted_toml`].
+pub fn read_trusted_toml_with_facts<T: DeserializeOwned>(
+    path: &Path,
+    floor: &PathFloor,
+    format: &str,
+    max_bytes: u64,
+) -> Result<(T, FileFacts), TomlRefused> {
+    use std::os::unix::fs::MetadataExt as _;
     let node = fs_core_os::this_node();
     let judged = node
         .trusted_path()
@@ -39,6 +69,16 @@ pub fn read_trusted_toml<T: DeserializeOwned>(
         .file_handle()
         .reopen_for_read(&judged)
         .map_err(|_| refuse("the file cannot be opened"))?;
+    let meta = file
+        .metadata()
+        .map_err(|_| refuse("the file cannot be inspected"))?;
+    let facts = FileFacts {
+        owner: meta.uid(),
+        mode: meta.mode() & 0o7777,
+        device: meta.dev(),
+        inode: meta.ino(),
+        modified: meta.mtime(),
+    };
     let mut text = String::new();
     file.take(max_bytes + 1)
         .read_to_string(&mut text)
@@ -46,5 +86,5 @@ pub fn read_trusted_toml<T: DeserializeOwned>(
     if u64::try_from(text.len()).unwrap_or(u64::MAX) > max_bytes {
         return Err(refuse("the file is too long"));
     }
-    parse_toml(&text, format)
+    parse_toml(&text, format).map(|value| (value, facts))
 }
