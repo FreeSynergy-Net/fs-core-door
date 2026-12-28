@@ -221,12 +221,12 @@ fn public_of(key: &SignedSecretKey) -> Result<PlanPublic, PlanKeyError> {
     public
         .to_writer(&mut certificate)
         .map_err(|_| PlanKeyError::Failed)?;
-    let fingerprint = key
-        .fingerprint()
-        .as_bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
+    let digits = b"0123456789abcdef";
+    let mut fingerprint = String::new();
+    for byte in key.fingerprint().as_bytes() {
+        fingerprint.push(char::from(digits[usize::from(byte >> 4)]));
+        fingerprint.push(char::from(digits[usize::from(byte & 0x0f)]));
+    }
     Ok(PlanPublic {
         fingerprint,
         certificate,
