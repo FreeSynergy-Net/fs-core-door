@@ -225,10 +225,8 @@ fn public_of(key: &SignedSecretKey) -> Result<PlanPublic, PlanKeyError> {
         .fingerprint()
         .as_bytes()
         .iter()
-        .fold(String::new(), |mut text, byte| {
-            text.push_str(&format!("{byte:02x}"));
-            text
-        });
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     Ok(PlanPublic {
         fingerprint,
         certificate,
