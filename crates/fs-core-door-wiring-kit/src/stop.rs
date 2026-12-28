@@ -17,6 +17,7 @@ impl StopSource for FixedStop {
         Ok(StopReading {
             state: self.0,
             age: Duration::ZERO,
+            id: 0,
         })
     }
 }

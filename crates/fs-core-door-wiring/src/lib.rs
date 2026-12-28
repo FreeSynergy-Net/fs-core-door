@@ -19,6 +19,8 @@
 #[cfg(unix)]
 mod book;
 #[cfg(unix)]
+mod break_glass;
+#[cfg(unix)]
 mod decider;
 #[cfg(unix)]
 mod epoch;
@@ -45,6 +47,8 @@ mod rights;
 
 #[cfg(unix)]
 pub use book::SeatBook;
+#[cfg(unix)]
+pub use break_glass::{BreakGlassAudit, BreakGlassStop};
 #[cfg(unix)]
 pub use decider::{BootWatch, ChainDecider};
 #[cfg(unix)]

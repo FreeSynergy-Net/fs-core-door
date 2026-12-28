@@ -110,10 +110,12 @@ impl StopSource for StopCell {
             Stop::Open => Ok(StopReading {
                 state: StopState::Open,
                 age: Duration::ZERO,
+                id: 0,
             }),
             Stop::Pulled => Ok(StopReading {
                 state: StopState::Stopped(StopScope::Seats),
                 age: Duration::ZERO,
+                id: 1,
             }),
             Stop::Unreadable => Err(StopUnreadable),
         }

@@ -218,6 +218,7 @@ impl crate::StopSource for FixedStop {
         Ok(crate::StopReading {
             state: self.0,
             age: self.1,
+            id: 1,
         })
     }
 }

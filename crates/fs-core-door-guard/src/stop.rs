@@ -41,6 +41,9 @@ pub struct StopReading {
     pub state: StopState,
     /// How long ago the source read the state.
     pub age: Duration,
+    /// The identity of the stop that is pulled: every new stop has an id no earlier stop had (it only grows); `0` while nothing is
+    /// stopped. The break-glass reopen names this id, so a file left over from an earlier stop never reopens a later one.
+    pub id: u64,
 }
 
 /// The state cannot be read: the door refuses.
