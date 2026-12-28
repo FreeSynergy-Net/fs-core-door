@@ -9,12 +9,13 @@ use fs_core_door_service::{
 use fs_core_os::PlanId;
 use fs_core_value::Reference;
 
-pub const PLAN: &[u8] = include_bytes!("../../fs-core-door-signing/tests/data/plan-ok.bin");
-pub const SIG: &str = include_str!("../../fs-core-door-signing/tests/data/plan-ok.sig.hex");
+pub const PLAN: &[u8] = include_bytes!("../../../fs-core-door-signing/tests/data/plan-ok.bin");
+pub const SIG: &str = include_str!("../../../fs-core-door-signing/tests/data/plan-ok.sig.hex");
 pub const OTHER_SIG: &str =
-    include_str!("../../fs-core-door-signing/tests/data/plan-other.sig.hex");
-pub const KEY_P: &str = include_str!("../../fs-core-door-signing/tests/data/key-p.pub.hex");
-pub const PRINT_P: &str = include_str!("../../fs-core-door-signing/tests/data/plan-p.fingerprint");
+    include_str!("../../../fs-core-door-signing/tests/data/plan-other.sig.hex");
+pub const KEY_P: &str = include_str!("../../../fs-core-door-signing/tests/data/key-p.pub.hex");
+pub const PRINT_P: &str =
+    include_str!("../../../fs-core-door-signing/tests/data/plan-p.fingerprint");
 
 fn unhex(text: &str) -> Vec<u8> {
     let text = text.trim();
