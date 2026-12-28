@@ -68,6 +68,18 @@ impl SignAsk {
     pub fn actor(&self) -> &Reference {
         &self.actor
     }
+
+    /// Whether this is a person acting alone with a person's real input: no run, no seat, no delegation, the actor and the origin are
+    /// both a person. The ONE definition of "human" for the words of the door that only a person may run.
+    #[must_use]
+    pub fn is_human_alone(&self) -> bool {
+        self.acting == Acting::Person
+            && self.origin == Acting::Person
+            && !self.is_run
+            && self.seat.is_none()
+            && self.delegated.is_none()
+            && self.person_input
+    }
 }
 
 /// What the person sees, read by the door from the plan bytes: typed values, never the text of the service.
@@ -194,13 +206,7 @@ impl<'a> PlanSigner<'a> {
             self.audit.refused(&ask.actor, reason);
             Err(SignRefused)
         };
-        let human = ask.acting == Acting::Person
-            && ask.origin == Acting::Person
-            && !ask.is_run
-            && ask.seat.is_none()
-            && ask.delegated.is_none()
-            && ask.person_input;
-        if !human {
+        if !ask.is_human_alone() {
             return no(SignReason::NotHuman);
         }
         if u64::try_from(bytes.len()).map_or(true, |len| len > MAX_PLAN) {

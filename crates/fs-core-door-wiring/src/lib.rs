@@ -29,6 +29,8 @@ mod image;
 #[cfg(unix)]
 mod peer_images;
 #[cfg(unix)]
+mod plan_key_word;
+#[cfg(unix)]
 mod plan_place;
 mod plan_reader;
 mod prompt_approval;
@@ -49,6 +51,8 @@ pub use floor::MintFloor;
 pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
 pub use peer_images::NodePeerImages;
+#[cfg(unix)]
+pub use plan_key_word::{ConfirmCreation, CreateAudit, CreateReason, PlanKeyCreate};
 #[cfg(unix)]
 pub use plan_place::{PlaceRefused, PlanPlacer, SignAndPlace};
 pub use plan_reader::InstalledPlanReader;
