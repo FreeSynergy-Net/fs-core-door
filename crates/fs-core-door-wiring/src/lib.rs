@@ -31,6 +31,7 @@ mod peer_images;
 #[cfg(unix)]
 mod plan_place;
 mod plan_reader;
+mod prompt_approval;
 mod record;
 #[cfg(unix)]
 mod record_file;
@@ -51,6 +52,7 @@ pub use peer_images::NodePeerImages;
 #[cfg(unix)]
 pub use plan_place::{PlaceRefused, PlanPlacer, SignAndPlace};
 pub use plan_reader::InstalledPlanReader;
+pub use prompt_approval::{Input, PinCheck, PromptApproval, Sitting, TrustedSurface};
 pub use record::{RecordsError, SeatClasses, SeatRecord, SeatRecords};
 #[cfg(unix)]
 pub use record_file::{MAX_RECORD_FILE, MAX_RECORDS, RecordFile, RecordFileRefused};

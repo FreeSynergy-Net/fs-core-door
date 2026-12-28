@@ -26,6 +26,8 @@ fs-core-door-service = { version = "0.1.0", path = "../fs-core-door-service", re
 # The node of this build: its boot clock times the chain (never `Instant`, never the wall clock).
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 # The one reader of the root-owned settings files (typed TOML, trusted path).
+# The consent prompt as a state machine (the keys it keeps and the guard time of its Accept button).
+fs-core-door-keys = { version = "0.1.0", path = "../fs-core-door-keys", registry = "freesynergy" }
 fs-core-door-signing = { version = "0.1.0", path = "../fs-core-door-signing", registry = "freesynergy" }
 serde = { version = "1", features = ["derive"] }
 # The digest of a record file (a changed file raises the rights epoch).
