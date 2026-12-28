@@ -33,6 +33,9 @@ pub enum NotRaised {
     Folded,
     /// The event could not be signed: the raise is owed and is retried first by the next call.
     Owed,
+    /// The event could not be signed AND the owed raise could not be written down: a restart now would lose it, so the caller must treat
+    /// the request as failed hard (the audit names this outcome on its own).
+    Unrecorded,
 }
 
 /// Where the door writes who asked and what came of it (the audit of the door; the asker is the guard module).
@@ -178,19 +181,24 @@ impl<'a> EpochRequests<'a> {
         self.raise(&mut state, now).map(|()| true)
     }
 
-    /// One raise: it covers every folded revoke and an owed raise too (one event, never two).
+    /// One raise: it covers every folded revoke and an owed raise too (one event, never two). WRITE AHEAD: the intent (owed) is recorded
+    /// BEFORE the raiser is called and cleared after the raise held, so a kill anywhere in between leaves the raise owed after the
+    /// restart: at most one raise too many, which only tightens, never a revoke lost.
     fn raise(&self, state: &mut State, now: Duration) -> Result<(), NotRaised> {
+        state.owed = true;
+        let intent_kept = self.keep(state);
         if let Ok(event) = self.raiser.raise() {
             state.owed = false;
             state.folded = false;
             state.last_raise = Some(now);
+            // a clear that cannot be written leaves "owed" on disk: one extra raise after a restart
             self.keep(state);
             self.sink.announce(&event);
             Ok(())
-        } else {
-            state.owed = true;
-            self.keep(state);
+        } else if intent_kept {
             Err(NotRaised::Owed)
+        } else {
+            Err(NotRaised::Unrecorded)
         }
     }
 }
