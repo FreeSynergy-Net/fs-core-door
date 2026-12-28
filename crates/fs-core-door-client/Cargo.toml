@@ -14,9 +14,9 @@ workspace = true
 
 [dependencies]
 # `BootId`, `Ticks` and the `TicksSource` port (one read gives the boot id and the ticks together).
-fs-core-time = { version = "0.3.0", registry = "freesynergy" }
+fs-core-time = { version = "0.4.0", registry = "freesynergy" }
 # The checked names, `BootId`, `Ticks` and `ConnectionId` of the core.
-fs-core-value = { version = "0.3.0", registry = "freesynergy" }
+fs-core-value = { version = "0.4.0", registry = "freesynergy" }
 # The connector: `Signed`, `ConnectionFacts` and the `Checker` port this client implements.
 fs-core-connector = { version = "0.1.0", registry = "freesynergy" }
 # The one encoder and decoder of the canonical stamp bytes `fs-door-stamp/1`.
@@ -27,4 +27,4 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 [dev-dependencies]
 fs-core-os = { version = "0.1.0", registry = "freesynergy" }
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
-fs-core-command = { version = "0.3.0", registry = "freesynergy" }
+fs-core-command = { version = "0.4.0", registry = "freesynergy" }

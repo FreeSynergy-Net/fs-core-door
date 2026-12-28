@@ -17,9 +17,9 @@ workspace = true
 pgp = { workspace = true }
 # The SHA-256 of the bytes that were hashed for the signature (`VerifiedFile::digest`).
 sha2 = "0.11"
-fs-core-value = { version = "0.3.0", registry = "freesynergy" }
+fs-core-value = { version = "0.4.0", registry = "freesynergy" }
 # The instant of the key file (`Utc`).
-fs-core-time = { version = "0.3.0", registry = "freesynergy" }
+fs-core-time = { version = "0.4.0", registry = "freesynergy" }
 # The one reader of the root-owned settings files of the door (typed, strict): foreign crates used unchanged, no default features.
 toml = { version = "0.9", default-features = false, features = ["parse", "serde"] }
 serde = "1"
