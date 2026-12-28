@@ -29,6 +29,7 @@ mod image;
 #[cfg(unix)]
 mod peer_images;
 #[cfg(unix)]
+mod plan_place;
 mod plan_reader;
 mod record;
 #[cfg(unix)]
@@ -48,6 +49,7 @@ pub use image::{ImageId, PeerImages};
 #[cfg(unix)]
 pub use peer_images::NodePeerImages;
 #[cfg(unix)]
+pub use plan_place::{PlaceRefused, PlanPlacer, SignAndPlace};
 pub use plan_reader::InstalledPlanReader;
 pub use record::{RecordsError, SeatClasses, SeatRecord, SeatRecords};
 #[cfg(unix)]

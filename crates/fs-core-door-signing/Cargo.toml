@@ -14,7 +14,7 @@ workspace = true
 
 [dependencies]
 # The foreign OpenPGP crate, wrapped and never forked: pinned exactly, no default features (no compression), verifying only.
-pgp = { version = "=0.23.1", default-features = false }
+pgp = { workspace = true }
 # The SHA-256 of the bytes that were hashed for the signature (`VerifiedFile::digest`).
 sha2 = "0.11"
 fs-core-value = { version = "0.3.0", registry = "freesynergy" }

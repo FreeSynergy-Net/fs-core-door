@@ -1,0 +1,228 @@
+//! The plan key of the door: the one key that signs an install plan, and nothing else.
+//!
+//! Pattern: Adapter of the port [`PlanKey`] of the door service over a foreign OpenPGP crate (`pgp`, one workspace line shared with the
+//! verifier, wrapped and never forked), behind a Guard (the secret file is made and read only through the key-file part of the node, in
+//! the private folder of the door).
+//!
+//! Shape, named once: an OpenPGP v4 certificate with ONE primary key, Ed25519, that may certify and sign and has no subkey; a detached
+//! binary signature (type 0x00) with SHA-256 whose hashed subpackets are only what the foreign crate writes by default (creation time and
+//! issuer); no passphrase on the file (the same-user limit of `door.key`; a later card wraps it with the vault). The public part and the
+//! fingerprint are the only things this crate ever hands out; the secret key is never printed, never in an error and never in an answer.
+//!
+//! * [`PlanKeyFile::create`] makes the key ONCE (an existing file is never replaced: no silent rotation) and returns the public part.
+//! * [`PlanKeyFile::load`] reads it back strictly and refuses a key whose public part equals the stamp key of the door (two keys, two jobs).
+//! * `PlanKeyFile` is a [`PlanKey`]: `sign(bytes)` is the detached signature over exactly these bytes.
+//!
+//! The public part is pinned by a person or root in the root-owned trusted-keys file with the role `plan`; the door never writes that file.
+
+#![deny(missing_docs)]
+#![warn(clippy::pedantic)]
+
+use std::ffi::OsStr;
+use std::fmt;
+use std::io::Cursor;
+use std::path::Path;
+
+use fs_core_door_service::{KeyUnavailable, PlanKey};
+use fs_core_os::{OsNode, PrivateFolder, Refusal, RefusedReason};
+use pgp::composed::{
+    Deserializable as _, DetachedSignature, KeyType, SecretKeyParamsBuilder, SignedPublicKey,
+    SignedSecretKey,
+};
+use pgp::crypto::hash::HashAlgorithm;
+use pgp::ser::Serialize as _;
+use pgp::types::{KeyDetails as _, Password};
+use zeroize::Zeroizing;
+
+/// The name of the secret key file in the private folder of the door.
+const FILE: &str = "plan.key";
+
+/// The user id the certificate carries (a v4 certificate needs one; it names nothing of a person).
+const USER_ID: &str = "FreeSynergy door plan key";
+
+/// Why the key was not made or read (no text of the key is ever in it).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PlanKeyError {
+    /// The folder is not a private folder of this user.
+    Folder,
+    /// A plan key exists already (never replaced).
+    Exists,
+    /// There is no key file.
+    Missing,
+    /// The file is loose, not a regular file of this user, or does not read as the one shape.
+    Unsafe,
+    /// The plan key has the same public part as the stamp key of the door.
+    SameAsStampKey,
+    /// The system gave no randomness, a write failed, or the foreign crate refused.
+    Failed,
+}
+
+/// The public part of a plan key: what a person or root pins in the trusted-keys file, and what the person confirms.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlanPublic {
+    /// The fingerprint, lower-case hex.
+    pub fingerprint: String,
+    /// The public certificate as binary OpenPGP bytes.
+    pub certificate: Vec<u8>,
+}
+
+/// The plan key, loaded. It prints nothing and drops its secret bytes through the foreign crate's own drop (named plainly: the foreign key
+/// type does not promise zeroing of every copy; the file bytes read here are zeroed).
+pub struct PlanKeyFile {
+    key: SignedSecretKey,
+}
+
+impl fmt::Debug for PlanKeyFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("PlanKeyFile(..)")
+    }
+}
+
+fn folder(node: &dyn OsNode, dir: &Path) -> Result<PrivateFolder, PlanKeyError> {
+    node.private_folder()
+        .open_private(dir)
+        .map_err(|_| PlanKeyError::Folder)
+}
+
+impl PlanKeyFile {
+    /// Makes the plan key once, in the private folder `dir` of the door, and returns its public part.
+    ///
+    /// # Errors
+    /// [`PlanKeyError`]; [`PlanKeyError::Exists`] when a key stands (nothing is replaced).
+    pub fn create(dir: &Path) -> Result<PlanPublic, PlanKeyError> {
+        Self::create_on(fs_core_os::this_node(), dir)
+    }
+
+    /// The same on a scripted node, for the rows of a test run with the fake cfg.
+    ///
+    /// # Errors
+    /// [`PlanKeyError`].
+    #[cfg(fs_core_os_fake)]
+    pub fn create_with_node(node: &dyn OsNode, dir: &Path) -> Result<PlanPublic, PlanKeyError> {
+        Self::create_on(node, dir)
+    }
+
+    fn create_on(node: &dyn OsNode, dir: &Path) -> Result<PlanPublic, PlanKeyError> {
+        let folder = folder(node, dir)?;
+        let mut params = SecretKeyParamsBuilder::default();
+        params
+            .key_type(KeyType::Ed25519)
+            .can_certify(true)
+            .can_sign(true)
+            .primary_user_id(USER_ID.into());
+        let params = params.build().map_err(|_| PlanKeyError::Failed)?;
+        let key = params
+            .generate(&mut rand::rng())
+            .map_err(|_| PlanKeyError::Failed)?;
+        let mut bytes = Zeroizing::new(Vec::new());
+        key.to_writer(&mut *bytes)
+            .map_err(|_| PlanKeyError::Failed)?;
+        node.key_file()
+            .write_key(&folder, OsStr::new(FILE), &bytes)
+            .map_err(|refusal| match refusal {
+                Refusal::Refused(RefusedReason::AlreadyThere) => PlanKeyError::Exists,
+                _ => PlanKeyError::Failed,
+            })?;
+        public_of(&key)
+    }
+
+    /// Reads the key back, strictly (the key-file part refuses a loose file or a link), and refuses it when its public part equals
+    /// `stamp_public` (the 32 bytes of the Ed25519 stamp key of the door).
+    ///
+    /// # Errors
+    /// [`PlanKeyError`].
+    pub fn load(dir: &Path, stamp_public: &[u8; 32]) -> Result<Self, PlanKeyError> {
+        Self::load_on(fs_core_os::this_node(), dir, stamp_public)
+    }
+
+    /// The same on a scripted node, for the rows of a test run with the fake cfg.
+    ///
+    /// # Errors
+    /// [`PlanKeyError`].
+    #[cfg(fs_core_os_fake)]
+    pub fn load_with_node(
+        node: &dyn OsNode,
+        dir: &Path,
+        stamp_public: &[u8; 32],
+    ) -> Result<Self, PlanKeyError> {
+        Self::load_on(node, dir, stamp_public)
+    }
+
+    fn load_on(
+        node: &dyn OsNode,
+        dir: &Path,
+        stamp_public: &[u8; 32],
+    ) -> Result<Self, PlanKeyError> {
+        let folder = folder(node, dir)?;
+        let bytes = Zeroizing::new(
+            node.key_file()
+                .read_key(&folder, OsStr::new(FILE))
+                .map_err(|refusal| match refusal {
+                    Refusal::Refused(RefusedReason::Gone | RefusedReason::Unlookable) => {
+                        PlanKeyError::Missing
+                    }
+                    Refusal::Refused(_) => PlanKeyError::Unsafe,
+                    _ => PlanKeyError::Failed,
+                })?,
+        );
+        let key = SignedSecretKey::from_bytes(Cursor::new(&bytes[..]))
+            .map_err(|_| PlanKeyError::Unsafe)?;
+        let mut public = Vec::new();
+        key.primary_key
+            .public_key()
+            .public_params()
+            .to_writer(&mut public)
+            .map_err(|_| PlanKeyError::Unsafe)?;
+        if public.windows(32).any(|window| window == stamp_public) {
+            return Err(PlanKeyError::SameAsStampKey);
+        }
+        Ok(Self { key })
+    }
+
+    /// The public part of the loaded key.
+    ///
+    /// # Errors
+    /// [`PlanKeyError::Failed`] when the certificate does not serialise.
+    pub fn public(&self) -> Result<PlanPublic, PlanKeyError> {
+        public_of(&self.key)
+    }
+}
+
+fn public_of(key: &SignedSecretKey) -> Result<PlanPublic, PlanKeyError> {
+    let public = SignedPublicKey::from(key.clone());
+    let mut certificate = Vec::new();
+    public
+        .to_writer(&mut certificate)
+        .map_err(|_| PlanKeyError::Failed)?;
+    let fingerprint = key
+        .fingerprint()
+        .as_bytes()
+        .iter()
+        .fold(String::new(), |mut text, byte| {
+            text.push_str(&format!("{byte:02x}"));
+            text
+        });
+    Ok(PlanPublic {
+        fingerprint,
+        certificate,
+    })
+}
+
+impl PlanKey for PlanKeyFile {
+    fn sign(&self, bytes: &[u8]) -> Result<Vec<u8>, KeyUnavailable> {
+        let signature = DetachedSignature::sign_binary_data(
+            &mut rand::rng(),
+            &self.key.primary_key,
+            &Password::empty(),
+            HashAlgorithm::Sha256,
+            Cursor::new(bytes),
+        )
+        .map_err(|_| KeyUnavailable)?;
+        let mut out = Vec::new();
+        signature
+            .to_writer(&mut out)
+            .map_err(|_| KeyUnavailable)?;
+        Ok(out)
+    }
+}
