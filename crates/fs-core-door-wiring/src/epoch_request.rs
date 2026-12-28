@@ -45,7 +45,7 @@ pub trait EpochAudit: Send + Sync {
 
     /// The pending state could not be written down (the intent before a raise); the raise was still tried, which is the safe direction. A
     /// failure is never silent.
-    fn store_failed(&self) {}
+    fn store_failed(&self);
 }
 
 /// The raises that are still to be made: what must survive a restart of the door.
