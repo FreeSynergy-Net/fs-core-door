@@ -12,7 +12,7 @@ use fs_core_format_shortcut::{Platform, Shortcut};
 
 const LINUX: Platform = Platform::Linux;
 const WINDOWS: Platform = Platform::Windows;
-const MAC: Platform = Platform::Mac;
+const APPLE: Platform = Platform::Apple;
 
 fn key(text: &str) -> Shortcut {
     Shortcut::parse(text).unwrap()
@@ -28,14 +28,14 @@ static SPACE: LazyLock<Shortcut> = LazyLock::new(|| key("Space"));
 #[test]
 fn the_builtin_table_reads_and_keeps_the_chords_of_the_operating_system_on_every_platform() {
     let table = ReservedKeys::builtin();
-    for platform in [LINUX, WINDOWS, MAC] {
+    for platform in [LINUX, WINDOWS, APPLE] {
         for text in ["Control+Alt+Delete", "Control+Alt+Backspace", "Control+Alt+Escape"] {
             assert!(table.is_reserved(&key(text), platform), "{text} on {platform:?}");
         }
     }
     assert_eq!(table.reserved_modifiers(LINUX).count(), 1);
     assert_eq!(table.reserved_modifiers(WINDOWS).count(), 1);
-    assert_eq!(table.reserved_modifiers(MAC).count(), 0);
+    assert_eq!(table.reserved_modifiers(APPLE).count(), 0);
 }
 
 #[test]
@@ -52,14 +52,14 @@ fn on_linux_and_windows_every_combination_with_meta_is_reserved_and_an_ordinary_
 }
 
 #[test]
-fn on_macos_primary_s_is_free_and_only_the_listed_cmd_chords_are_reserved() {
+fn on_apple_primary_s_is_free_and_only_the_listed_cmd_chords_are_reserved() {
     let table = ReservedKeys::builtin();
     // `Primary` is Cmd there: a whole-Meta reservation would take every Primary shortcut of every program
     for text in ["Primary+S", "Meta+S", "Primary+Shift+A", "Control+S"] {
-        assert!(!table.is_reserved(&key(text), MAC), "{text}");
+        assert!(!table.is_reserved(&key(text), APPLE), "{text}");
     }
     for text in ["Meta+Q", "Primary+Q", "Meta+Space", "Meta+Tab"] {
-        assert!(table.is_reserved(&key(text), MAC), "{text}");
+        assert!(table.is_reserved(&key(text), APPLE), "{text}");
     }
     // the same chord is a plain shortcut on Linux: Primary+Q is Control+Q there
     assert!(!table.is_reserved(&key("Primary+Q"), LINUX));

@@ -89,7 +89,7 @@ pub struct ReservedKeys {
     modifiers: Vec<(Modifiers, Where)>,
 }
 
-const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Mac];
+const ALL: [Platform; 3] = [Platform::Linux, Platform::Windows, Platform::Apple];
 
 fn platforms(names: Option<Vec<String>>) -> Result<Where, TableRefused> {
     let Some(names) = names else {
@@ -105,7 +105,7 @@ fn platforms(names: Option<Vec<String>>) -> Result<Where, TableRefused> {
         .map(|name| match name.as_str() {
             "linux" => Ok(Platform::Linux),
             "windows" => Ok(Platform::Windows),
-            "apple" => Ok(Platform::Mac),
+            "apple" => Ok(Platform::Apple),
             _ => Err(TableRefused {
                 reason: "an unknown platform",
             }),
